@@ -28,7 +28,12 @@ void cartesian_to_spherical_vectors(Vector3 input, Vector3Spherical *output);
 void spherical_to_cartesian(double r, double theta, double phi, double *x, double *y, double *z);
 void spherical_to_cartesian_vectors(Vector3Spherical input, Vector3 *output);
 
+double vector3_length(double x, double y, double z);
+void normalize(Vector3 *v);
+double dot_product(Vector3 a, Vector3 b);
+
 void compute_rotation_matrix(double rotation_matrix[3][3], Vector3 initial);
+void compute_rotation_matrix_with_forward(double rotation_matrix[3][3], Vector3 gravity, Vector3 forward);
 void rotate_vector(double rotation_matrix[3][3], Vector3 *input);
 void bound_spherical(Vector3Spherical *vector);
 

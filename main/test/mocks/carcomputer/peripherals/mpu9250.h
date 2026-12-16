@@ -13,5 +13,10 @@
 
 void mpu9250_read(State *state);
 void mpu9250_init(State *state);
+bool mpu9250_load_calibration(State *state);
+bool mpu9250_save_calibration(const State *state);
+bool mpu9250_load_compass_calibration(State *state);
+bool mpu9250_save_compass_calibration(const State *state);
+void mpu9250_mock_reset_nvs();
 
 #endif //APP_TEMPLATE_MPU9250_H

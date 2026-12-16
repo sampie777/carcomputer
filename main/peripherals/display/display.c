@@ -305,6 +305,12 @@ void show_screen(State *state, SH1106Config *display) {
             }
             break;
         }
+        case Screen_MotionCalibration:
+            content_motion_calibration(state, display);
+            break;
+        case Screen_CompassCalibration:
+            content_compass_calibration(state, display);
+            break;
     }
 }
 

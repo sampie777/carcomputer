@@ -150,8 +150,7 @@ void content_motion_sensors_data(const State *state, SH1106Config *display) {
 
     sprintf(buffer, "G: %6.2f", sqrt(
                 state->motion.accel_x * state->motion.accel_x
-                + state->motion.accel_y * state->motion.accel_y
-                + state->motion.accel_z * state->motion.accel_z));
+                + state->motion.accel_y * state->motion.accel_y));
     sh1106_draw_string(display, 0, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 
     snprintf(buffer, sizeof buffer, " Temp: %5.1f%c", state->motion.temperature, SPECIAL_CHAR_DEGREES);
@@ -184,23 +183,24 @@ void content_motion_sensors_data(const State *state, SH1106Config *display) {
     sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 }
 
-void draw_level_circle(SH1106Config *display, int center_x, int center_y, int radius, const Vector3Spherical *vector, double factor) {
+void draw_level_circle(SH1106Config *display, int center_x, int center_y, int radius, double x, double y, double factor) {
     if (radius <= 2) return;
 
-    Vector3Spherical vector_unified = {
-        .r = min(radius, vector->r * factor * (radius - 1)),
-        .theta = vector->theta,
-        .phi = vector->phi,
-    };
-    Vector3 vector_cartesian = {0};
-    spherical_to_cartesian_vectors(vector_unified, &vector_cartesian);
+    double max_offset = radius - 1;
+    double px = x * factor * max_offset;
+    double py = y * factor * max_offset;
+    double mag = sqrt(px * px + py * py);
+    if (mag > max_offset) {
+        px = px / mag * max_offset;
+        py = py / mag * max_offset;
+    }
 
     sh1106_draw_pixel(display, center_x, center_y, FONT_WHITE);
     sh1106_draw_circle(display, center_x, center_y, radius, FONT_WHITE);
 
     sh1106_draw_circle(display,
-                       center_x + (int) round(vector_cartesian.x),
-                       center_y + (int) round(vector_cartesian.y),
+                       center_x + (int) round(px),
+                       center_y + (int) round(py),
                        2, FONT_WHITE);
 }
 
@@ -212,14 +212,16 @@ void content_motion_sensors_data_graphical(const State *state, SH1106Config *dis
     int offset_y = STATUS_BAR_HEIGHT + (display->height - STATUS_BAR_HEIGHT - 8) / 2;
 
     draw_level_circle(display, offset_x, offset_y, radius,
-                      &state->motion.accel, 1.0 / 0.2);
-    int length = snprintf(buffer, sizeof buffer, "%3.1f", state->motion.accel.r);
+                      state->motion.accel_x, state->motion.accel_y, 1.0 / 0.15);
+    double horizontal_g = sqrt(state->motion.accel_x * state->motion.accel_x
+                               + state->motion.accel_y * state->motion.accel_y);
+    int length = snprintf(buffer, sizeof buffer, "%3.1f", horizontal_g);
     sh1106_draw_string(display, offset_x - font_width * length / 2, display->height - 8,
                        FONT_SMALL, FONT_WHITE, buffer);
 
     offset_x += margin + 2 * radius;
     draw_level_circle(display, offset_x, offset_y, radius,
-                      &state->motion.gyro, 1.0 / 200);
+                      state->motion.gyro_z, state->motion.gyro_x, 1.0 / 10);
     length = snprintf(buffer, sizeof buffer, "%3.0f", state->motion.gyro.r);
     sh1106_draw_string(display, offset_x - font_width * length / 2, display->height - 8,
                        FONT_SMALL, FONT_WHITE, buffer);
@@ -227,7 +229,7 @@ void content_motion_sensors_data_graphical(const State *state, SH1106Config *dis
     if (!state->motion.has_compass) return;
     offset_x += margin + 2 * radius;
     draw_level_circle(display, offset_x, offset_y, radius,
-                      &state->motion.compass, 1.0 / 40);
+                      state->motion.compass_x, state->motion.compass_y, 1.0 / 100);
     length = snprintf(buffer, sizeof buffer, "%3.0f", state->motion.compass.r);
     sh1106_draw_string(display, offset_x - font_width * length / 2, display->height - 8,
                        FONT_SMALL, FONT_WHITE, buffer);
@@ -274,6 +276,10 @@ char *content_actions_get_option_text(ActionsScreenOptions option_index) {
             return "Reboot";
         case ScreenActionsOptions_PidConfig:
             return "PID config";
+        case ScreenActionsOptions_CalibrateMotion:
+            return "Calibrate motion";
+        case ScreenActionsOptions_CalibrateCompass:
+            return "Calibrate compass";
         default:
             return "";
     }
@@ -662,4 +668,101 @@ void content_pid_config_edit(const State *state, SH1106Config *display) {
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, "Apply +/-");
     }
+}
+
+void draw_progress_bar(SH1106Config *display, int offset_y, double progress) {
+    int bar_x = 20;
+    int bar_width = display->width - bar_x * 2;
+    sh1106_draw_horizontal_line(display, bar_x, offset_y, bar_width);
+    sh1106_draw_horizontal_line(display, bar_x, offset_y + 5, bar_width);
+    sh1106_draw_vertical_line(display, bar_x - 1, offset_y + 1, 4);
+    sh1106_draw_vertical_line(display, bar_x + bar_width, offset_y + 1, 4);
+
+    int fill_width = (int) (min(1.0, max(0.0, progress)) * (bar_width - 2));
+    sh1106_draw_filled_rectangle(display, bar_x + 1, offset_y + 2, fill_width, 2);
+}
+
+void draw_motion_calibration_values(const State *state, SH1106Config *display) {
+    char buffer[32];
+
+    snprintf(buffer, sizeof buffer, "R:%+.2f %+.2f %+.2f",
+             state->motion.raw_accel.x,
+             state->motion.raw_accel.y,
+             state->motion.raw_accel.z);
+    sh1106_draw_string_centered_x(display, 41, FONT_SMALL, FONT_WHITE, buffer);
+
+    snprintf(buffer, sizeof buffer, "C:%+.2f %+.2f %+.2f",
+             state->motion.accel_x,
+             state->motion.accel_y,
+             state->motion.accel_z);
+    sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, buffer);
+}
+
+void content_motion_calibration(const State *state, SH1106Config *display) {
+    int offset_y = STATUS_BAR_HEIGHT + 5;
+
+    if (!state->motion.connected) {
+        sh1106_draw_string_centered_x(display, offset_y + 8, FONT_SMALL, FONT_WHITE, "Sensor disconnected");
+        return;
+    }
+
+    const MotionCalibrationState *cal = &state->motion.calibration;
+
+    if (cal->status == MotionCalibrationStep_WaitStationary) {
+        sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Stop on level road.");
+        draw_motion_calibration_values(state, display);
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_WaitMovement) {
+        sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Level set.");
+        sh1106_draw_string_centered_x(display, offset_y + 11, FONT_SMALL, FONT_WHITE, "Drive straight...");
+        draw_motion_calibration_values(state, display);
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_Done) {
+        sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Calibration saved!");
+        draw_motion_calibration_values(state, display);
+        return;
+    }
+
+    double progress = 0.0;
+    if (cal->step_duration_ms > 0) {
+        progress = (double) (esp_timer_get_time_ms() - cal->step_start_time) / (double) cal->step_duration_ms;
+    }
+
+    const char *label = "Calibrating level...";
+    if (cal->status == MotionCalibrationStep_SamplingForward) {
+        label = cal->is_in_reverse ? "Reading reverse..." : "Reading forward...";
+    }
+
+    sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, label);
+    draw_progress_bar(display, offset_y + 12, progress);
+    draw_motion_calibration_values(state, display);
+}
+
+void content_compass_calibration(const State *state, SH1106Config *display) {
+    int offset_y = STATUS_BAR_HEIGHT + 5;
+
+    if (!state->motion.connected || !state->motion.has_compass) {
+        sh1106_draw_string_centered_x(display, offset_y + 8, FONT_SMALL, FONT_WHITE, "No compass sensor");
+        return;
+    }
+
+    char buffer[32];
+    sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Turn car 360 deg");
+    sh1106_draw_string_centered_x(display, offset_y + 11, FONT_SMALL, FONT_WHITE, "OK:save  BACK:cancel");
+
+    snprintf(buffer, sizeof buffer, "O:%+.0f %+.0f %+.0f",
+             state->motion.compass_offset.x,
+             state->motion.compass_offset.y,
+             state->motion.compass_offset.z);
+    sh1106_draw_string_centered_x(display, 41, FONT_SMALL, FONT_WHITE, buffer);
+
+    snprintf(buffer, sizeof buffer, "C:%+.0f %+.0f %+.0f",
+             state->motion.compass_x,
+             state->motion.compass_y,
+             state->motion.compass_z);
+    sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, buffer);
 }

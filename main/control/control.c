@@ -397,6 +397,172 @@ void control_run_diagnostics_activation(State *state) {
     }
 }
 
+void control_run_motion_calibration(State *state) {
+    MotionCalibrationState *cal = &state->motion.calibration;
+    if (cal->status == MotionCalibrationStep_Off) return;
+    if (!state->motion.connected) return;
+
+    int64_t now = esp_timer_get_time_ms();
+
+    if (cal->status == MotionCalibrationStep_WaitStationary) {
+        if (state->car.speed > MOTION_CALIBRATION_STATIONARY_MAX_SPEED) return;
+
+        cal->gravity_sum = (Vector3) {0, 0, 0};
+        cal->gravity_samples = 0;
+        cal->last_sample_time = 0;
+        cal->step_start_time = now;
+        cal->step_duration_ms = MOTION_CALIBRATION_LEVEL_DURATION_MS;
+        cal->status = MotionCalibrationStep_SamplingLevel;
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_SamplingLevel) {
+        if (state->car.speed > MOTION_CALIBRATION_STATIONARY_MAX_SPEED) {
+            cal->status = MotionCalibrationStep_WaitStationary;
+            return;
+        }
+
+        if (now >= cal->last_sample_time + MOTION_SENSOR_READ_INTERVAL_MS) {
+            cal->last_sample_time = now;
+            cal->gravity_sum.x += state->motion.raw_accel.x;
+            cal->gravity_sum.y += state->motion.raw_accel.y;
+            cal->gravity_sum.z += state->motion.raw_accel.z;
+            cal->gravity_samples++;
+        }
+
+        if (now < cal->step_start_time + cal->step_duration_ms) return;
+        if (cal->gravity_samples == 0) {
+            cal->status = MotionCalibrationStep_WaitStationary;
+            return;
+        }
+
+        cal->gravity.x = cal->gravity_sum.x / cal->gravity_samples;
+        cal->gravity.y = cal->gravity_sum.y / cal->gravity_samples;
+        cal->gravity.z = cal->gravity_sum.z / cal->gravity_samples;
+
+        if (vector3_length(cal->gravity.x, cal->gravity.y, cal->gravity.z) < 0.5) {
+            cal->status = MotionCalibrationStep_WaitStationary;
+            return;
+        }
+
+        printf("[MotionCal] Level captured: (%.3f, %.3f, %.3f)\n",
+               cal->gravity.x, cal->gravity.y, cal->gravity.z);
+        cal->step_start_time = now;
+        cal->status = MotionCalibrationStep_WaitMovement;
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_WaitMovement) {
+        if (state->car.speed < MOTION_CALIBRATION_MOVEMENT_MIN_SPEED) return;
+
+        cal->is_in_reverse = state->car.is_in_reverse;
+        cal->forward_sum = (Vector3) {0, 0, 0};
+        cal->forward_samples = 0;
+        cal->last_sample_time = 0;
+        cal->step_start_time = now;
+        cal->step_duration_ms = MOTION_CALIBRATION_FORWARD_DURATION_MS;
+        cal->status = MotionCalibrationStep_SamplingForward;
+        printf("[MotionCal] Movement detected (%s), sampling for %d ms\n",
+               cal->is_in_reverse ? "reverse" : "forward",
+               MOTION_CALIBRATION_FORWARD_DURATION_MS);
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_SamplingForward) {
+        cal->is_in_reverse = state->car.is_in_reverse;
+
+        if (now >= cal->last_sample_time + MOTION_SENSOR_READ_INTERVAL_MS) {
+            cal->last_sample_time = now;
+
+            if (!state->car.is_braking && state->car.acceleration >= -0.05) {
+                Vector3 up = cal->gravity;
+                normalize(&up);
+
+                Vector3 delta = {
+                    .x = state->motion.raw_accel.x - cal->gravity.x,
+                    .y = state->motion.raw_accel.y - cal->gravity.y,
+                    .z = state->motion.raw_accel.z - cal->gravity.z,
+                };
+                double vertical = dot_product(delta, up);
+                double dir_sign = state->car.is_in_reverse ? -1.0 : 1.0;
+
+                cal->forward_sum.x += (delta.x - vertical * up.x) * dir_sign;
+                cal->forward_sum.y += (delta.y - vertical * up.y) * dir_sign;
+                cal->forward_sum.z += (delta.z - vertical * up.z) * dir_sign;
+                cal->forward_samples++;
+            }
+        }
+
+        if (now < cal->step_start_time + cal->step_duration_ms) return;
+
+        if (cal->forward_samples == 0) {
+            cal->status = MotionCalibrationStep_WaitMovement;
+            return;
+        }
+
+        Vector3 forward_avg = {
+            .x = cal->forward_sum.x / cal->forward_samples,
+            .y = cal->forward_sum.y / cal->forward_samples,
+            .z = cal->forward_sum.z / cal->forward_samples,
+        };
+
+        if (vector3_length(forward_avg.x, forward_avg.y, forward_avg.z) < MOTION_CALIBRATION_MIN_FORWARD_ACCEL_G) {
+            printf("[MotionCal] Forward acceleration signal too weak, waiting for movement again\n");
+            cal->status = MotionCalibrationStep_WaitMovement;
+            return;
+        }
+
+        normalize(&forward_avg);
+        state->motion.bias = cal->gravity;
+        state->motion.forward = forward_avg;
+        compute_rotation_matrix_with_forward(state->motion.rotation_matrix, state->motion.bias, state->motion.forward);
+        mpu9250_save_calibration(state);
+
+        cal->step_start_time = now;
+        cal->step_duration_ms = MOTION_CALIBRATION_DONE_DISPLAY_MS;
+        cal->status = MotionCalibrationStep_Done;
+        return;
+    }
+
+    if (cal->status == MotionCalibrationStep_Done) {
+        if (now < cal->step_start_time + cal->step_duration_ms) return;
+
+        cal->status = MotionCalibrationStep_Off;
+        if (state->display.current_screen == Screen_MotionCalibration) {
+            state->display.current_screen = Screen_Actions;
+        }
+    }
+}
+
+void control_run_compass_calibration(State *state) {
+    CompassCalibrationState *cal = &state->motion.compass_calibration;
+    if (!cal->active) return;
+    if (!state->motion.connected || !state->motion.has_compass) return;
+    if (state->car.is_braking) return;
+
+    Vector3 raw = state->motion.raw_compass;
+    if (vector3_length(raw.x, raw.y, raw.z) < 1e-3) return;
+
+    if (!cal->has_samples) {
+        cal->min = raw;
+        cal->max = raw;
+        cal->has_samples = true;
+        return;
+    }
+
+    if (raw.x < cal->min.x) cal->min.x = raw.x;
+    if (raw.y < cal->min.y) cal->min.y = raw.y;
+    if (raw.z < cal->min.z) cal->min.z = raw.z;
+
+    if (raw.x > cal->max.x) cal->max.x = raw.x;
+    if (raw.y > cal->max.y) cal->max.y = raw.y;
+    if (raw.z > cal->max.z) cal->max.z = raw.z;
+
+    state->motion.compass_offset.x = (cal->min.x + cal->max.x) / 2.0;
+    state->motion.compass_offset.y = (cal->min.y + cal->max.y) / 2.0;
+    state->motion.compass_offset.z = (cal->min.z + cal->max.z) / 2.0;
+}
+
 void control_manage_car_lock(State *state) {
     static uint32_t last_unlocked_odometer = 0;
     static bool was_locked = false;

@@ -21,6 +21,8 @@ typedef enum {
     Screen_ActivateDiagnostics,
     Screen_About,
     Screen_PidConfig,
+    Screen_MotionCalibration,
+    Screen_CompassCalibration,
 } Screen;
 
 typedef enum {
@@ -82,6 +84,8 @@ typedef enum {
     ScreenActionsOptions_ActivateSim,
     ScreenActionsOptions_Reboot,
     ScreenActionsOptions_PidConfig,
+    ScreenActionsOptions_CalibrateMotion,
+    ScreenActionsOptions_CalibrateCompass,
     ScreenActionsOptions_MAX_VALUE,
 } ActionsScreenOptions;
 
@@ -202,11 +206,46 @@ typedef struct {
     bool should_be_locked;
 } CarState;
 
+typedef enum {
+    MotionCalibrationStep_Off = 0,
+    MotionCalibrationStep_WaitStationary,
+    MotionCalibrationStep_SamplingLevel,
+    MotionCalibrationStep_WaitMovement,
+    MotionCalibrationStep_SamplingForward,
+    MotionCalibrationStep_Done,
+} MotionCalibrationStep;
+
+typedef struct {
+    MotionCalibrationStep status;
+    int64_t step_start_time;
+    int64_t step_duration_ms;
+    int64_t last_sample_time;
+    bool is_in_reverse;
+    Vector3 gravity_sum;
+    int gravity_samples;
+    Vector3 gravity;
+    Vector3 forward_sum;
+    int forward_samples;
+} MotionCalibrationState;
+
+typedef struct {
+    bool active;
+    bool has_samples;
+    Vector3 min;
+    Vector3 max;
+    Vector3 previous_offset;
+} CompassCalibrationState;
+
 typedef struct {
     bool connected;
     bool has_compass;
     Vector3 bias;
+    Vector3 forward;
+    Vector3 compass_offset;
     double rotation_matrix[3][3];
+    Vector3 raw_accel;
+    Vector3 raw_gyro;
+    Vector3 raw_compass;
     double accel_x;
     double accel_y;
     double accel_z;
@@ -220,6 +259,8 @@ typedef struct {
     double compass_z;
     Vector3Spherical compass;
     double temperature;
+    MotionCalibrationState calibration;
+    CompassCalibrationState compass_calibration;
 } MotionState;
 
 typedef struct {

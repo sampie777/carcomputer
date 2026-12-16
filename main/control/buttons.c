@@ -9,6 +9,7 @@
 #include "../utils.h"
 #include "../peripherals/canbus/canbus.h"
 #include "../peripherals/gpsgsm/gpsgsm.h"
+#include "../peripherals/mpu9250.h"
 #include "../error_codes.h"
 
 void next_option(int *option, int max) {
@@ -75,9 +76,28 @@ void control_buttons_handle(State *state, Button button) {
                         state->display.current_screen = Screen_PidConfig;
                         state->display.pid_config.selected_type = 0;
                         break;
+                    case ScreenActionsOptions_CalibrateMotion:
+                        memset(&state->motion.calibration, 0, sizeof(state->motion.calibration));
+                        state->motion.calibration.status = MotionCalibrationStep_WaitStationary;
+                        state->display.current_screen = Screen_MotionCalibration;
+                        break;
+                    case ScreenActionsOptions_CalibrateCompass:
+                        memset(&state->motion.compass_calibration, 0, sizeof(state->motion.compass_calibration));
+                        state->motion.compass_calibration.previous_offset = state->motion.compass_offset;
+                        state->motion.compass_calibration.active = true;
+                        state->display.current_screen = Screen_CompassCalibration;
+                        break;
                     default:
                         break;
                 }
+                break;
+            }
+            if (state->display.current_screen == Screen_CompassCalibration) {
+                if (state->motion.compass_calibration.has_samples) {
+                    mpu9250_save_compass_calibration(state);
+                }
+                state->motion.compass_calibration.active = false;
+                state->display.current_screen = Screen_Actions;
                 break;
             }
             if (state->display.current_screen == Screen_PidConfig) {
@@ -241,6 +261,17 @@ void control_buttons_handle(State *state, Button button) {
             }
             if (state->display.current_screen == Screen_ActivateDiagnostics) {
                 state->diagnostics.status = DiagnosticsStep_Off;
+                break;
+            }
+            if (state->display.current_screen == Screen_MotionCalibration) {
+                state->motion.calibration.status = MotionCalibrationStep_Off;
+                state->display.current_screen = Screen_Actions;
+                break;
+            }
+            if (state->display.current_screen == Screen_CompassCalibration) {
+                state->motion.compass_offset = state->motion.compass_calibration.previous_offset;
+                state->motion.compass_calibration.active = false;
+                state->display.current_screen = Screen_Actions;
                 break;
             }
 

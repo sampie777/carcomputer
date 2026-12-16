@@ -84,16 +84,51 @@ double dot_product(Vector3 a, Vector3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+void set_identity_matrix(double matrix[3][3]) {
+    matrix[0][0] = 1;
+    matrix[0][1] = 0;
+    matrix[0][2] = 0;
+    matrix[1][0] = 0;
+    matrix[1][1] = 1;
+    matrix[1][2] = 0;
+    matrix[2][0] = 0;
+    matrix[2][1] = 0;
+    matrix[2][2] = 1;
+}
+
 void compute_rotation_matrix(double rotation_matrix[3][3], Vector3 initial) {
+    double mag = vector3_length(initial.x, initial.y, initial.z);
+    if (mag < 1e-6) {
+        set_identity_matrix(rotation_matrix);
+        return;
+    }
+
     normalize(&initial); // Ensure unit vector
 
     // Assume we want to rotate this initial reading
     Vector3 target = {0, 0, -1};
 
+    double dot = dot_product(initial, target);
+    if (dot > 1.0) dot = 1.0;
+    if (dot < -1.0) dot = -1.0;
+
+    if (dot > 0.999999) {
+        set_identity_matrix(rotation_matrix);
+        return;
+    }
+
+    if (dot < -0.999999) {
+        // 180-degree rotation around X axis maps (0, 0, 1) -> (0, 0, -1)
+        set_identity_matrix(rotation_matrix);
+        rotation_matrix[1][1] = -1;
+        rotation_matrix[2][2] = -1;
+        return;
+    }
+
     // Compute cross product to get the rotation axis
     Vector3 axis = cross_product(initial, target);
 
-    double angle = acos(dot_product(initial, target));
+    double angle = acos(dot);
 
     normalize(&axis);
 
@@ -115,6 +150,47 @@ void compute_rotation_matrix(double rotation_matrix[3][3], Vector3 initial) {
     rotation_matrix[2][2] = t * axis.z * axis.z + c;
 }
 
+void compute_rotation_matrix_with_forward(double rotation_matrix[3][3], Vector3 gravity, Vector3 forward) {
+    if (vector3_length(gravity.x, gravity.y, gravity.z) < 1e-6) {
+        set_identity_matrix(rotation_matrix);
+        return;
+    }
+
+    Vector3 up = gravity;
+    normalize(&up);
+
+    // Project forward onto the plane perpendicular to up
+    double proj = dot_product(forward, up);
+    Vector3 fwd = {
+        .x = forward.x - proj * up.x,
+        .y = forward.y - proj * up.y,
+        .z = forward.z - proj * up.z,
+    };
+
+    if (vector3_length(fwd.x, fwd.y, fwd.z) < 1e-6) {
+        compute_rotation_matrix(rotation_matrix, gravity);
+        return;
+    }
+
+    normalize(&fwd);
+
+    // Right-handed basis: (left, forward, down) = (up x fwd, fwd, -up)
+    Vector3 left = cross_product(up, fwd);
+    normalize(&left);
+
+    rotation_matrix[0][0] = left.x;
+    rotation_matrix[0][1] = left.y;
+    rotation_matrix[0][2] = left.z;
+
+    rotation_matrix[1][0] = fwd.x;
+    rotation_matrix[1][1] = fwd.y;
+    rotation_matrix[1][2] = fwd.z;
+
+    rotation_matrix[2][0] = -up.x;
+    rotation_matrix[2][1] = -up.y;
+    rotation_matrix[2][2] = -up.z;
+}
+
 void rotate_accelerometer(double rotation_matrix[3][3], Vector3 *input, Vector3 *output) {
     output->x = rotation_matrix[0][0] * input->x +
                 rotation_matrix[0][1] * input->y +
@@ -130,22 +206,12 @@ void rotate_accelerometer(double rotation_matrix[3][3], Vector3 *input, Vector3 
 }
 
 void rotate_vector(double rotation_matrix[3][3], Vector3 *input) {
-    double xy_flip_matrix[3][3] = {
-        {0, 1, 0},
-        {-1, 0, 0},
-        {0, 0, 1}
-    };
-
     Vector3 rotated_reading;
     rotate_accelerometer(rotation_matrix, input, &rotated_reading);
 
-    // This seems to be necessary for our sensor
-    Vector3 xy_flipped_reading;
-    rotate_accelerometer(xy_flip_matrix, &rotated_reading, &xy_flipped_reading);
-
-    input->x = xy_flipped_reading.x;
-    input->y = xy_flipped_reading.y;
-    input->z = xy_flipped_reading.z;
+    input->x = rotated_reading.x;
+    input->y = rotated_reading.y;
+    input->z = rotated_reading.z;
 }
 
 

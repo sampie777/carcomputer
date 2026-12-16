@@ -3,6 +3,8 @@
 //
 
 #include <driver/i2c.h>
+#include <nvs.h>
+#include <nvs_flash.h>
 #include "mpu9250.h"
 #include "../config.h"
 #include "../utils.h"
@@ -82,6 +84,150 @@
 #define AK8963_REGISTER_ASAY 0x11
 #define AK8963_REGISTER_ASAZ 0x12
 
+#define MPU9250_NVS_NAMESPACE "motion"
+#define MPU9250_NVS_KEY_CALIBRATION "calibration"
+#define MPU9250_NVS_KEY_COMPASS_CAL "compass_cal"
+#define MPU9250_CALIBRATION_VERSION 1
+
+typedef struct {
+    uint32_t version;
+    Vector3 bias;
+    Vector3 forward;
+} MotionCalibrationNvsData;
+
+typedef struct {
+    uint32_t version;
+    Vector3 offset;
+} CompassCalibrationNvsData;
+
+static bool mpu9250_ensure_nvs_init() {
+    static bool initialized = false;
+    if (initialized) return true;
+
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        if (nvs_flash_erase() != ESP_OK) return false;
+        err = nvs_flash_init();
+    }
+    if (err != ESP_OK) {
+        printf("[mpu9250] NVS init failed: 0x%03x %s\n", err, esp_err_to_name(err));
+        return false;
+    }
+
+    initialized = true;
+    return true;
+}
+
+bool mpu9250_load_calibration(State *state) {
+    if (!mpu9250_ensure_nvs_init()) return false;
+
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(MPU9250_NVS_NAMESPACE, NVS_READONLY, &handle);
+    if (err != ESP_OK) return false;
+
+    MotionCalibrationNvsData data = {0};
+    size_t size = sizeof(data);
+    err = nvs_get_blob(handle, MPU9250_NVS_KEY_CALIBRATION, &data, &size);
+    nvs_close(handle);
+
+    if (err != ESP_OK || size != sizeof(data) || data.version != MPU9250_CALIBRATION_VERSION) {
+        return false;
+    }
+
+    state->motion.bias = data.bias;
+    state->motion.forward = data.forward;
+    printf("[mpu9250] Loaded calibration from NVS: bias=(%.3f, %.3f, %.3f), fwd=(%.3f, %.3f, %.3f)\n",
+           data.bias.x, data.bias.y, data.bias.z,
+           data.forward.x, data.forward.y, data.forward.z);
+    return true;
+}
+
+bool mpu9250_save_calibration(const State *state) {
+    if (!mpu9250_ensure_nvs_init()) return false;
+
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(MPU9250_NVS_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        printf("[mpu9250] NVS open failed: 0x%03x %s\n", err, esp_err_to_name(err));
+        return false;
+    }
+
+    MotionCalibrationNvsData data = {
+        .version = MPU9250_CALIBRATION_VERSION,
+        .bias = state->motion.bias,
+        .forward = state->motion.forward,
+    };
+
+    err = nvs_set_blob(handle, MPU9250_NVS_KEY_CALIBRATION, &data, sizeof(data));
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+
+    if (err != ESP_OK) {
+        printf("[mpu9250] NVS save failed: 0x%03x %s\n", err, esp_err_to_name(err));
+        return false;
+    }
+
+    printf("[mpu9250] Saved calibration to NVS: bias=(%.3f, %.3f, %.3f), fwd=(%.3f, %.3f, %.3f)\n",
+           data.bias.x, data.bias.y, data.bias.z,
+           data.forward.x, data.forward.y, data.forward.z);
+    return true;
+}
+
+bool mpu9250_load_compass_calibration(State *state) {
+    if (!mpu9250_ensure_nvs_init()) return false;
+
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(MPU9250_NVS_NAMESPACE, NVS_READONLY, &handle);
+    if (err != ESP_OK) return false;
+
+    CompassCalibrationNvsData data = {0};
+    size_t size = sizeof(data);
+    err = nvs_get_blob(handle, MPU9250_NVS_KEY_COMPASS_CAL, &data, &size);
+    nvs_close(handle);
+
+    if (err != ESP_OK || size != sizeof(data) || data.version != MPU9250_CALIBRATION_VERSION) {
+        return false;
+    }
+
+    state->motion.compass_offset = data.offset;
+    printf("[mpu9250] Loaded compass calibration from NVS: offset=(%.1f, %.1f, %.1f)\n",
+           data.offset.x, data.offset.y, data.offset.z);
+    return true;
+}
+
+bool mpu9250_save_compass_calibration(const State *state) {
+    if (!mpu9250_ensure_nvs_init()) return false;
+
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(MPU9250_NVS_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        printf("[mpu9250] NVS open failed: 0x%03x %s\n", err, esp_err_to_name(err));
+        return false;
+    }
+
+    CompassCalibrationNvsData data = {
+        .version = MPU9250_CALIBRATION_VERSION,
+        .offset = state->motion.compass_offset,
+    };
+
+    err = nvs_set_blob(handle, MPU9250_NVS_KEY_COMPASS_CAL, &data, sizeof(data));
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+
+    if (err != ESP_OK) {
+        printf("[mpu9250] NVS compass save failed: 0x%03x %s\n", err, esp_err_to_name(err));
+        return false;
+    }
+
+    printf("[mpu9250] Saved compass calibration to NVS: offset=(%.1f, %.1f, %.1f)\n",
+           data.offset.x, data.offset.y, data.offset.z);
+    return true;
+}
+
 int request_register(uint8_t address, uint8_t reg) {
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
@@ -139,16 +285,6 @@ int mpu9250_get_whois() {
     return data;
 }
 
-void calculate_vector(MotionState *state, Vector3Spherical *vector, double x, double y, double z) {
-    Vector3 cartesian = {
-        .x = x,
-        .y = y,
-        .z = z,
-    };
-    rotate_vector(state->rotation_matrix, &cartesian);
-    cartesian_to_spherical_vectors(cartesian, vector);
-}
-
 void mpu9250_read_motion(State *state) {
     if (request_register(MOTION_SENSOR_I2C_ADDRESS, MPU9250_REGISTER_ACCEL_XOUT_H) != RESULT_OK) return;
 
@@ -171,44 +307,37 @@ void mpu9250_read_motion(State *state) {
         return;
     }
 
-    state->motion.accel_x = state->motion.accel_x * 0.9 + 0.1 *
-                            ((int16_t) ((accel_data[0] << 8) | accel_data[1]) / 32768.0 * 4);
-    state->motion.accel_y = state->motion.accel_y * 0.9 + 0.1 *
-                            ((int16_t) ((accel_data[2] << 8) | accel_data[3]) / 32768.0 * 4);
-    state->motion.accel_z = state->motion.accel_z * 0.9 + 0.1 *
-                            ((int16_t) ((accel_data[4] << 8) | accel_data[5]) / 32768.0 * 4);
+    state->motion.raw_accel.x = state->motion.raw_accel.x * 0.9 + 0.1 *
+                                ((int16_t) ((accel_data[0] << 8) | accel_data[1]) / 32768.0 * 4);
+    state->motion.raw_accel.y = state->motion.raw_accel.y * 0.9 + 0.1 *
+                                ((int16_t) ((accel_data[2] << 8) | accel_data[3]) / 32768.0 * 4);
+    state->motion.raw_accel.z = state->motion.raw_accel.z * 0.9 + 0.1 *
+                                ((int16_t) ((accel_data[4] << 8) | accel_data[5]) / 32768.0 * 4);
 
-    calculate_vector(&state->motion, &state->motion.accel,
-                     state->motion.accel_x, state->motion.accel_y, state->motion.accel_z);
+    Vector3 accel_rotated = state->motion.raw_accel;
+    rotate_vector(state->motion.rotation_matrix, &accel_rotated);
+    state->motion.accel_x = accel_rotated.x;
+    state->motion.accel_y = accel_rotated.y;
+    state->motion.accel_z = accel_rotated.z;
+    cartesian_to_spherical_vectors(accel_rotated, &state->motion.accel);
 
-    state->motion.gyro_x = state->motion.gyro_x * 0.9 + 0.1 *
-                           ((int16_t) ((gyro_data[0] << 8) | gyro_data[1]) / 32768.0 * 500);
-    state->motion.gyro_y = state->motion.gyro_y * 0.9 + 0.1 *
-                           ((int16_t) ((gyro_data[2] << 8) | gyro_data[3]) / 32768.0 * 500);
-    state->motion.gyro_z = state->motion.gyro_z * 0.9 + 0.1 *
-                           ((int16_t) ((gyro_data[4] << 8) | gyro_data[5]) / 32768.0 * 500);
+    state->motion.raw_gyro.x = state->motion.raw_gyro.x * 0.9 + 0.1 *
+                               ((int16_t) ((gyro_data[0] << 8) | gyro_data[1]) / 32768.0 * 500);
+    state->motion.raw_gyro.y = state->motion.raw_gyro.y * 0.9 + 0.1 *
+                               ((int16_t) ((gyro_data[2] << 8) | gyro_data[3]) / 32768.0 * 500);
+    state->motion.raw_gyro.z = state->motion.raw_gyro.z * 0.9 + 0.1 *
+                               ((int16_t) ((gyro_data[4] << 8) | gyro_data[5]) / 32768.0 * 500);
 
-    calculate_vector(&state->motion, &state->motion.gyro,
-                     state->motion.gyro_x, state->motion.gyro_y, state->motion.gyro_z);
+    Vector3 gyro_rotated = state->motion.raw_gyro;
+    rotate_vector(state->motion.rotation_matrix, &gyro_rotated);
+    state->motion.gyro_x = gyro_rotated.x;
+    state->motion.gyro_y = gyro_rotated.y;
+    state->motion.gyro_z = gyro_rotated.z;
+    cartesian_to_spherical_vectors(gyro_rotated, &state->motion.gyro);
 
     double temperature = (int16_t) ((temperature_data[0] << 8) | temperature_data[1]) * 0.15;
     temperature = (temperature - MOTION_SENSOR_ROOM_TEMPERATURE_OFFSET) / MOTION_SENSOR_TEMPERATURE_SENSITIVITY + 21.0;
     state->motion.temperature = state->motion.temperature * 0.9 + 0.1 * temperature;
-}
-
-Vector3 compensateMagnetometer(Vector3 compass, Vector3 accel) {
-    Vector3 magCompensated;
-
-    // Compute Roll and Pitch
-    double roll = atan2(accel.y, accel.z);
-    double pitch = atan2(-accel.x, sqrt(accel.y * accel.y + accel.z * accel.z));
-
-    // Apply tilt compensation
-    magCompensated.x = compass.x * cos(pitch) + compass.z * sin(pitch);
-    magCompensated.y = compass.x * sin(roll) * sin(pitch) + compass.y * cos(roll) - compass.z * sin(roll) * cos(pitch);
-    magCompensated.z = -compass.x * cos(roll) * sin(pitch) + compass.y * sin(roll) + compass.z * cos(roll) * cos(pitch);
-
-    return magCompensated;
 }
 
 void mpu9250_read_compass(State *state) {
@@ -236,41 +365,35 @@ void mpu9250_read_compass(State *state) {
         return;
     }
 
-    double offset_x = -35.4;
-    double offset_y = 15.4;
-    double offset_z = 32.4;
-
     // Check for Magnetic sensor overflow: data is not correct
     if (status2 & 0x08) {
         printf("[mpu9250] Magnetic sensor overflow exception\n");
-        state->motion.compass_x = 0;
-        state->motion.compass_y = 0;
-        state->motion.compass_z = 0;
+        state->motion.raw_compass = (Vector3) {0, 0, 0};
     } else {
-        double reading_x = ((int16_t) (data[0] | (data[1] << 8))) / 32768.0 * 4912 - offset_x;
-        double reading_y = ((int16_t) (data[2] | (data[3] << 8))) / 32768.0 * 4912 - offset_y;
-        double reading_z = ((int16_t) (data[4] | (data[5] << 8))) / 32768.0 * 4912 - offset_z;
+        double reading_x = ((int16_t) (data[0] | (data[1] << 8))) / 32768.0 * 4912;
+        double reading_y = ((int16_t) (data[2] | (data[3] << 8))) / 32768.0 * 4912;
+        double reading_z = ((int16_t) (data[4] | (data[5] << 8))) / 32768.0 * 4912;
 
-        state->motion.compass_x = state->motion.compass_x * 0.9 + 0.1 * reading_x;
-        state->motion.compass_y = state->motion.compass_y * 0.9 + 0.1 * reading_y;
-        state->motion.compass_z = state->motion.compass_z * 0.9 + 0.1 * reading_z;
+        state->motion.raw_compass.x = state->motion.raw_compass.x * 0.9 + 0.1 * reading_x;
+        state->motion.raw_compass.y = state->motion.raw_compass.y * 0.9 + 0.1 * reading_y;
+        state->motion.raw_compass.z = state->motion.raw_compass.z * 0.9 + 0.1 * reading_z;
     }
 
-    // Tilt compensation
-    Vector3 accel = {
-        .x = state->motion.accel_x,
-        .y = state->motion.accel_y,
-        .z = state->motion.accel_z,
-    };
-    Vector3 compass = {
-        .x = state->motion.compass_x,
-        .y = state->motion.compass_y,
-        .z = state->motion.compass_z,
-    };
+    double cx = state->motion.raw_compass.x - state->motion.compass_offset.x;
+    double cy = state->motion.raw_compass.y - state->motion.compass_offset.y;
+    double cz = state->motion.raw_compass.z - state->motion.compass_offset.z;
 
-    Vector3 compensated = compensateMagnetometer(compass, accel);
-
-    cartesian_to_spherical_vectors(compensated, &state->motion.compass);
+    // Align AK8963 magnetometer axes to MPU9250 accel/gyro axes (X_m=Y_a, Y_m=X_a, Z_m=-Z_a)
+    Vector3 compass_rotated = {
+        .x = cy,
+        .y = cx,
+        .z = -cz,
+    };
+    rotate_vector(state->motion.rotation_matrix, &compass_rotated);
+    state->motion.compass_x = compass_rotated.x;
+    state->motion.compass_y = compass_rotated.y;
+    state->motion.compass_z = compass_rotated.z;
+    cartesian_to_spherical_vectors(compass_rotated, &state->motion.compass);
 }
 
 void mpu9250_read(State *state) {
@@ -368,7 +491,11 @@ void mpu9250_init(State *state) {
     }
     state->motion.connected = true;
 
-    compute_rotation_matrix(state->motion.rotation_matrix, state->motion.bias);
+    mpu9250_load_calibration(state);
+    if (!mpu9250_load_compass_calibration(state)) {
+        state->motion.compass_offset = (Vector3) {-35.4, 15.4, 32.4};
+    }
+    compute_rotation_matrix_with_forward(state->motion.rotation_matrix, state->motion.bias, state->motion.forward);
 
     printf("[mpu9250] Init done\n");
 }
