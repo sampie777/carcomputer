@@ -1,13 +1,4 @@
 execute_process(
-    COMMAND git rev-list --count HEAD
-    WORKING_DIRECTORY "${SOURCE_DIR}"
-    OUTPUT_VARIABLE GIT_COMMIT_COUNT
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-    RESULT_VARIABLE COUNT_RESULT
-)
-
-execute_process(
     COMMAND git rev-parse --short=7 HEAD
     WORKING_DIRECTORY "${SOURCE_DIR}"
     OUTPUT_VARIABLE GIT_SHORT_SHA
@@ -16,19 +7,8 @@ execute_process(
     RESULT_VARIABLE SHA_RESULT
 )
 
-execute_process(
-    COMMAND git status --porcelain --untracked-files=no
-    WORKING_DIRECTORY "${SOURCE_DIR}"
-    OUTPUT_VARIABLE GIT_DIRTY
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-)
-
-if (COUNT_RESULT EQUAL 0 AND SHA_RESULT EQUAL 0)
-    set(BUILD_VERSION "${GIT_COMMIT_COUNT}-${GIT_SHORT_SHA}")
-    if (NOT "${GIT_DIRTY}" STREQUAL "")
-        set(BUILD_VERSION "${BUILD_VERSION}*")
-    endif ()
+if (SHA_RESULT EQUAL 0)
+    set(BUILD_VERSION "${GIT_SHORT_SHA}")
 else ()
     set(BUILD_VERSION "unknown")
 endif ()
