@@ -403,8 +403,8 @@ void control_manage_car_lock(State *state) {
 
     if (state->car.is_locked) return;
     if (state->car.speed < 30) return;
-    // Dismiss alert after 3 km of driving
-    if (state->car.odometer_start > 0 && state->car.odometer - last_unlocked_odometer > 3) return;
+    // Dismiss alert after 30 km of driving
+    if (state->car.odometer_start > 0 && state->car.odometer - last_unlocked_odometer > 30) return;
 
     state->car.should_be_locked = true;
 }
