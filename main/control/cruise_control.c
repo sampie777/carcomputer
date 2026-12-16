@@ -12,10 +12,11 @@ void cruise_control_update_graph(State *state) {
     for (int i = 0; i < CRUISE_CONTROL_GRAPH_SIZE - 1; i++) {
         state->speed_control.cruise_control.graph.virtual_gas_pedal[i] = state->speed_control.cruise_control.graph.virtual_gas_pedal[i + 1];
     }
+    double pedal = state->speed_control.cruise_control.enabled || state->speed_control.pedal_control.enabled
+                       ? state->speed_control.virtual_gas_pedal
+                       : state->car.gas_pedal;
     state->speed_control.cruise_control.graph.virtual_gas_pedal[CRUISE_CONTROL_GRAPH_SIZE - 1] =
-            state->speed_control.cruise_control.enabled
-                ? (int) (state->speed_control.virtual_gas_pedal * 100.0)
-                : -1;
+            (int) (pedal * 100.0);
 }
 
 void cruise_control_apply_pid(State *state) {

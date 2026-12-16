@@ -88,8 +88,11 @@ void content_cruise_control_graph(State *state, SH1106Config *display) {
         sh1106_draw_pixel(display, i, y + offset_y - 1, FONT_WHITE);
     }
 
+    double pedal = state->speed_control.cruise_control.enabled || state->speed_control.pedal_control.enabled
+                       ? state->speed_control.virtual_gas_pedal
+                       : state->car.gas_pedal;
     char buffer[32];
-    snprintf(buffer, sizeof buffer, "%3d %% pedal", (int) (state->speed_control.virtual_gas_pedal * 100.0));
+    snprintf(buffer, sizeof buffer, "%3d %% pedal", (int) (pedal * 100.0));
     sh1106_draw_string(display, 7, STATUS_BAR_HEIGHT + 5, FONT_SMALL, FONT_WHITE, buffer);
 }
 
