@@ -33,10 +33,14 @@ double read_pedal_volts(adc_channel_t channel, int sample_count_factor) {
     return -0.0004 * pow(reading, 2) + 0.0234 * reading;
 }
 
+static bool gas_pedal_0_initialized = false;
+static bool gas_pedal_1_initialized = false;
+
 void read_pedals(State *state, int sample_count_factor) {
     double v0 = read_pedal_volts(CAR_GAS_PEDAL_ADC_CHANNEL_0, sample_count_factor);
     if (isfinite(v0) && v0 >= 0.0) {
-        state->car.gas_pedal_0_volts = state->car.gas_pedal_0_volts * 0.9 + 0.1 * v0;
+        state->car.gas_pedal_0_volts = gas_pedal_0_initialized ? state->car.gas_pedal_0_volts * 0.9 + 0.1 * v0 : v0;
+        gas_pedal_0_initialized = true;
     }
 
     // Give ADC time to settle for 10 clock cycles, otherwise next reading will be influenced
@@ -45,7 +49,8 @@ void read_pedals(State *state, int sample_count_factor) {
 
     double v1 = read_pedal_volts(CAR_GAS_PEDAL_ADC_CHANNEL_1, sample_count_factor);
     if (isfinite(v1) && v1 >= 0.0) {
-        state->car.gas_pedal_1_volts = state->car.gas_pedal_1_volts * 0.9 + 0.1 * v1;
+        state->car.gas_pedal_1_volts = gas_pedal_1_initialized ? state->car.gas_pedal_1_volts * 0.9 + 0.1 * v1 : v1;
+        gas_pedal_1_initialized = true;
     }
 }
 
@@ -204,5 +209,7 @@ void gas_pedal_init(State *state, uint32_t frequency) {
     };
     ledc_channel_config(&channel_1_config);
 
+    gas_pedal_0_initialized = false;
+    gas_pedal_1_initialized = false;
     gas_pedal_init_minimums(state);
 }
