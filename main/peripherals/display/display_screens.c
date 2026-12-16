@@ -399,7 +399,7 @@ void content_activate_diagnostics(const State *state, SH1106Config *display) {
     offset_y += 10;
     switch (state->diagnostics.status) {
         case DiagnosticsStep_IgnitionOff:
-            if (state->car.speed > 0 || !state->car.is_parking_brake_on) {
+            if (state->car.speed > 0) {
                 sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Park the car.");
             } else if (state->car.is_braking) {
                 sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Release the brakes.");

@@ -264,7 +264,6 @@ void control_run_diagnostics_activation(State *state) {
         if (state->car.is_ignition_on) return;
         if (state->car.speed > 0) return;
         if (state->car.rpm > 0) return;
-        if (!state->car.is_parking_brake_on) return;
         if (state->car.is_braking) return;
 
         state->diagnostics.status++;
