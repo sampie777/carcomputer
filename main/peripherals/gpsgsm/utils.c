@@ -4,6 +4,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <driver/uart.h>
 #include "utils.h"
 
 void extract_uint16(char **source, uint16_t *destination, char *delimiter) {
@@ -45,13 +46,12 @@ void extract_char(char **source, char *destination, char *delimiter) {
 void extract_string(char **source, char **destination, char *delimiter) {
     char *match = strsep(source, delimiter);
     if (match == NULL) return;
-    char *result = malloc(strlen(*source));
-    sscanf(match, "%s", result);
-    if (destination != NULL) {
-        *destination = malloc(strlen(result));
-        strcpy(*destination, result);
-    }
-    free(result);
+    if (destination == NULL) return;
+
+    *destination = malloc(strlen(match) + 1);
+    if (*destination == NULL) return;
+
+    strcpy(*destination, match);
 }
 
 void extract_hex(char **source, unsigned int *destination, char *delimiter) {
@@ -109,8 +109,11 @@ void extract_GNRMC_message(const char *string, NmeaGNRMCMessage *message) {
 }
 
 int nmea_calculate_checksum(const char *message) {
+    if (message == NULL) return 0;
+    char *start = strstr(message, "$");
+    if (start == NULL) return 0;
     int crc = 0;
-    char *next = strstr(message, "$") + 1;
+    char *next = start + 1;
     while (*next != '*' && *next != '\0') {
         crc ^= *next;
         next++;
@@ -166,12 +169,38 @@ void a9g_state_clone(A9GState *source, A9GState *destination) {
 }
 
 void a9g_state_reset(A9GState *source) {
-    source->initialized = A9Status_Unknown;
-    source->network_attached = A9Status_Unknown;
-    source->pnp_parameters_set = A9Status_Unknown;
-    source->pnp_activated = A9Status_Unknown;
-    source->agps_enabled = A9Status_Unknown;
-    source->gps_logging_enabled = A9Status_Unknown;
+    source->initialized = false;
+    source->network_attached = false;
+    source->pnp_parameters_set = false;
+    source->pnp_activated = false;
+    source->agps_enabled = false;
+    source->gps_enabled = false;
+    source->gps_logging_enabled = false;
     source->gps_logging_started = false;
     source->network_error_count = 0;
+}
+
+char *uart_type_to_string(uart_event_type_t type) {
+    switch (type) {
+        case UART_DATA:
+            return "UART_DATA";
+        case UART_BREAK:
+            return "UART_BREAK";
+        case UART_BUFFER_FULL:
+            return "UART_BUFFER_FULL";
+        case UART_FIFO_OVF:
+            return "UART_FIFO_OVF";
+        case UART_FRAME_ERR:
+            return "UART_FRAME_ERR";
+        case UART_PARITY_ERR:
+            return "UART_PARITY_ERR";
+        case UART_DATA_BREAK:
+            return "UART_DATA_BREAK";
+        case UART_PATTERN_DET:
+            return "UART_PATTERN_DET";
+        case UART_EVENT_MAX:
+            return "UART_EVENT_MAX";
+        default:
+            return "UNKNOWN";
+    }
 }

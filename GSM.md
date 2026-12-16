@@ -1,4 +1,46 @@
+To flash custom code to the A9G module, see: 
+- https://www.hackster.io/aman-shaikh/compact-gprs-module-programming-a9g-9a4a26
+- https://github.com/Ai-Thinker-Open/GPRS_C_SDK/tree/master
+- https://ai-thinker-open.github.io/GPRS_C_SDK_DOC/en/hardware/a9g.html
+
+
 This document stores some logging information about the GMS unit.
+
+## Errors
+Verbose error logging:
+```
+AT+CMEE=2
+```
+
+## Network
+
+To check the network status, send the following command:
+```
+AT+CREG?
+```
+
+If the connection is successful, the response will be `+CREG: 1,0`, else `+CREG: 1,3` if not successful.
+
+Wait for CREG to be successfully registered, before attaching to the GPRS network:
+```
+AT+CGATT=1
+
+# If registered, returns: 
+OK
+# Else (like if no SIM inserted), returns:
+COMMAND NO RESPONS!
+```
+
+```
+AT+CGDCONT=1,"IP","internet","0.0.0.0",0,0
+# or? AT+CGDCONT=1,"IP","CMNET"
+
+AT+CGACT=1,1
+
+AT+GPS=0
+
+AT+AGPS=1
+```
 
 ## Receiving a call
 

@@ -5,14 +5,20 @@
 #ifndef APP_TEMPLATE_BUTTONS_H
 #define APP_TEMPLATE_BUTTONS_H
 
+#include "../state.h"
+
+#define BUTTON_UPPER_LIMIT ((int) (BUTTON_MIDDLE_VALUE + (BUTTON_HIGHEST_VALUE - BUTTON_MIDDLE_VALUE) / 2))
+#define BUTTON_MIDDLE_LIMIT ((int) (BUTTON_LOWEST_VALUE + (BUTTON_MIDDLE_VALUE - BUTTON_LOWEST_VALUE) / 2))
+#define BUTTON_LOWER_LIMIT ((int) (BUTTON_LOWEST_VALUE / 2))
+
 typedef enum {
     BUTTON_NONE,
-    BUTTON_VOLUME_UP,      // 510
-    BUTTON_VOLUME_DOWN,    // 510
+    BUTTON_VOLUME_UP,   // 1967
+    BUTTON_VOLUME_DOWN, // 1968
     BUTTON_INFO,
-    BUTTON_SOURCE,         // 985
-    BUTTON_UP,             // 798
-    BUTTON_DOWN,           // 798
+    BUTTON_SOURCE, // 4095
+    BUTTON_UP,     // 3217
+    BUTTON_DOWN,   // 3216
     BUTTON_VOLUME_UP_LONG_PRESS,
     BUTTON_VOLUME_DOWN_LONG_PRESS,
     BUTTON_INFO_LONG_PRESS,
@@ -21,8 +27,12 @@ typedef enum {
     BUTTON_DOWN_LONG_PRESS,
 } Button;
 
-Button buttons_get_pressed();
+#define BUTTON_CONFIRM (BUTTON_UP)
+#define BUTTON_CANCEL (BUTTON_SOURCE)
+#define BUTTON_INCREASE (BUTTON_VOLUME_UP)
+#define BUTTON_DECREASE (BUTTON_VOLUME_DOWN)
 
+Button buttons_get_pressed(ButtonsState *state, MotionState *motion);
 void buttons_init();
 
 #endif //APP_TEMPLATE_BUTTONS_H

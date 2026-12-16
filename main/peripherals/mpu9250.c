@@ -4,7 +4,9 @@
 
 #include <driver/i2c.h>
 #include "mpu9250.h"
+#include "../config.h"
 #include "../utils.h"
+#include "../return_codes.h"
 
 
 #define MPU9250_REGISTER_SELF_TEST_X_GYRO 0x00
@@ -80,7 +82,7 @@
 #define AK8963_REGISTER_ASAY 0x11
 #define AK8963_REGISTER_ASAZ 0x12
 
-void request_register(uint8_t address, uint8_t reg) {
+int request_register(uint8_t address, uint8_t reg) {
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
     i2c_master_write_byte(command, (address << 1) | I2C_MASTER_WRITE, true);
@@ -88,13 +90,17 @@ void request_register(uint8_t address, uint8_t reg) {
     i2c_master_stop(command);
 
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C request register transmission failed: 0x%03x\n", result);
-    }
     i2c_cmd_link_delete(command);
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C request register transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+
+        if (result == ESP_ERR_TIMEOUT) return RESULT_DISCONNECTED;
+        return RESULT_FAILED;
+    }
+    return RESULT_OK;
 }
 
-void mpu9250_set_register(uint8_t reg, uint8_t data) {
+int mpu9250_set_register(uint8_t reg, uint8_t data) {
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
     i2c_master_write_byte(command, (MOTION_SENSOR_I2C_ADDRESS << 1) | I2C_MASTER_WRITE, true);
@@ -103,39 +109,52 @@ void mpu9250_set_register(uint8_t reg, uint8_t data) {
     i2c_master_stop(command);
 
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C set register transmission failed: 0x%03x\n", result);
-    }
     i2c_cmd_link_delete(command);
+
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C set register transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+        if (result == ESP_ERR_TIMEOUT) return RESULT_DISCONNECTED;
+        return RESULT_FAILED;
+    }
+    return RESULT_OK;
 }
 
 int mpu9250_get_whois() {
-    request_register(MOTION_SENSOR_I2C_ADDRESS, MPU9250_REGISTER_WHO_AM_I);
+    if (request_register(MOTION_SENSOR_I2C_ADDRESS, MPU9250_REGISTER_WHO_AM_I) != RESULT_OK) return -1;
 
     uint8_t data = 0;
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
     i2c_master_write_byte(command, (MOTION_SENSOR_I2C_ADDRESS << 1) | I2C_MASTER_READ, true);
     i2c_master_read_byte(command, &data, I2C_MASTER_NACK);
-
     i2c_master_stop(command);
+
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C whois init transmission failed: 0x%03x\n", result);
-        data = -1;
-    }
     i2c_cmd_link_delete(command);
 
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C whois init transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+        return -1;
+    }
     return data;
 }
 
+void calculate_vector(MotionState *state, Vector3Spherical *vector, double x, double y, double z) {
+    Vector3 cartesian = {
+        .x = x,
+        .y = y,
+        .z = z,
+    };
+    rotate_vector(state->rotation_matrix, &cartesian);
+    cartesian_to_spherical_vectors(cartesian, vector);
+}
+
 void mpu9250_read_motion(State *state) {
-    request_register(MOTION_SENSOR_I2C_ADDRESS, MPU9250_REGISTER_ACCEL_XOUT_H);
+    if (request_register(MOTION_SENSOR_I2C_ADDRESS, MPU9250_REGISTER_ACCEL_XOUT_H) != RESULT_OK) return;
 
     uint8_t accel_data[6];
     uint8_t temperature_data[2];
     uint8_t gyro_data[6];
-
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
     i2c_master_write_byte(command, (MOTION_SENSOR_I2C_ADDRESS << 1) | I2C_MASTER_READ, true);
@@ -145,24 +164,57 @@ void mpu9250_read_motion(State *state) {
 
     i2c_master_stop(command);
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C motion read transmission failed: 0x%03x\n", result);
-    }
     i2c_cmd_link_delete(command);
 
-    state->motion.accel_x = (int16_t) ((accel_data[0] << 8) | accel_data[1]) / 32768.0 * 4;
-    state->motion.accel_y = (int16_t) ((accel_data[2] << 8) | accel_data[3]) / 32768.0 * 4;
-    state->motion.accel_z = (int16_t) ((accel_data[4] << 8) | accel_data[5]) / 32768.0 * 4;
-    state->motion.gyro_x = (int16_t) ((gyro_data[0] << 8) | gyro_data[1]) / 32768.0 * 500;
-    state->motion.gyro_y = (int16_t) ((gyro_data[2] << 8) | gyro_data[3]) / 32768.0 * 500;
-    state->motion.gyro_z = (int16_t) ((gyro_data[4] << 8) | gyro_data[5]) / 32768.0 * 500;
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C motion read transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+        return;
+    }
 
-    state->motion.temperature = (int16_t) ((temperature_data[0] << 8) | temperature_data[1]) * 0.15;
-    state->motion.temperature = ((state->motion.temperature - MOTION_SENSOR_ROOM_TEMPERATURE_OFFSET) / MOTION_SENSOR_TEMPERATURE_SENSITIVITY) + 21.0;
+    state->motion.accel_x = state->motion.accel_x * 0.9 + 0.1 *
+                            ((int16_t) ((accel_data[0] << 8) | accel_data[1]) / 32768.0 * 4);
+    state->motion.accel_y = state->motion.accel_y * 0.9 + 0.1 *
+                            ((int16_t) ((accel_data[2] << 8) | accel_data[3]) / 32768.0 * 4);
+    state->motion.accel_z = state->motion.accel_z * 0.9 + 0.1 *
+                            ((int16_t) ((accel_data[4] << 8) | accel_data[5]) / 32768.0 * 4);
+
+    calculate_vector(&state->motion, &state->motion.accel,
+                     state->motion.accel_x, state->motion.accel_y, state->motion.accel_z);
+
+    state->motion.gyro_x = state->motion.gyro_x * 0.9 + 0.1 *
+                           ((int16_t) ((gyro_data[0] << 8) | gyro_data[1]) / 32768.0 * 500);
+    state->motion.gyro_y = state->motion.gyro_y * 0.9 + 0.1 *
+                           ((int16_t) ((gyro_data[2] << 8) | gyro_data[3]) / 32768.0 * 500);
+    state->motion.gyro_z = state->motion.gyro_z * 0.9 + 0.1 *
+                           ((int16_t) ((gyro_data[4] << 8) | gyro_data[5]) / 32768.0 * 500);
+
+    calculate_vector(&state->motion, &state->motion.gyro,
+                     state->motion.gyro_x, state->motion.gyro_y, state->motion.gyro_z);
+
+    double temperature = (int16_t) ((temperature_data[0] << 8) | temperature_data[1]) * 0.15;
+    temperature = (temperature - MOTION_SENSOR_ROOM_TEMPERATURE_OFFSET) / MOTION_SENSOR_TEMPERATURE_SENSITIVITY + 21.0;
+    state->motion.temperature = state->motion.temperature * 0.9 + 0.1 * temperature;
+}
+
+Vector3 compensateMagnetometer(Vector3 compass, Vector3 accel) {
+    Vector3 magCompensated;
+
+    // Compute Roll and Pitch
+    double roll = atan2(accel.y, accel.z);
+    double pitch = atan2(-accel.x, sqrt(accel.y * accel.y + accel.z * accel.z));
+
+    // Apply tilt compensation
+    magCompensated.x = compass.x * cos(pitch) + compass.z * sin(pitch);
+    magCompensated.y = compass.x * sin(roll) * sin(pitch) + compass.y * cos(roll) - compass.z * sin(roll) * cos(pitch);
+    magCompensated.z = -compass.x * cos(roll) * sin(pitch) + compass.y * sin(roll) + compass.z * cos(roll) * cos(pitch);
+
+    return magCompensated;
 }
 
 void mpu9250_read_compass(State *state) {
-    request_register(COMPASS_SENSOR_I2C_ADDRESS, AK8963_REGISTER_ST1);
+    if (!state->motion.has_compass) return;
+
+    if (request_register(COMPASS_SENSOR_I2C_ADDRESS, AK8963_REGISTER_ST1) != RESULT_OK) return;
 
     uint8_t status1;
     uint8_t data[6];
@@ -177,10 +229,16 @@ void mpu9250_read_compass(State *state) {
 
     i2c_master_stop(command);
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C compass read transmission failed: 0x%03x\n", result);
-    }
     i2c_cmd_link_delete(command);
+
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C compass read transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+        return;
+    }
+
+    double offset_x = -35.4;
+    double offset_y = 15.4;
+    double offset_z = 32.4;
 
     // Check for Magnetic sensor overflow: data is not correct
     if (status2 & 0x08) {
@@ -188,23 +246,51 @@ void mpu9250_read_compass(State *state) {
         state->motion.compass_x = 0;
         state->motion.compass_y = 0;
         state->motion.compass_z = 0;
-        return;
+    } else {
+        double reading_x = ((int16_t) (data[0] | (data[1] << 8))) / 32768.0 * 4912 - offset_x;
+        double reading_y = ((int16_t) (data[2] | (data[3] << 8))) / 32768.0 * 4912 - offset_y;
+        double reading_z = ((int16_t) (data[4] | (data[5] << 8))) / 32768.0 * 4912 - offset_z;
+
+        state->motion.compass_x = state->motion.compass_x * 0.9 + 0.1 * reading_x;
+        state->motion.compass_y = state->motion.compass_y * 0.9 + 0.1 * reading_y;
+        state->motion.compass_z = state->motion.compass_z * 0.9 + 0.1 * reading_z;
     }
 
-    state->motion.compass_x = (int16_t) (data[0] | (data[1] << 8)) / 32768.0 * 4912;
-    state->motion.compass_y = (int16_t) (data[2] | (data[3] << 8)) / 32768.0 * 4912;
-    state->motion.compass_z = (int16_t) (data[4] | (data[5] << 8)) / 32768.0 * 4912;
+    // Tilt compensation
+    Vector3 accel = {
+        .x = state->motion.accel_x,
+        .y = state->motion.accel_y,
+        .z = state->motion.accel_z,
+    };
+    Vector3 compass = {
+        .x = state->motion.compass_x,
+        .y = state->motion.compass_y,
+        .z = state->motion.compass_z,
+    };
+
+    Vector3 compensated = compensateMagnetometer(compass, accel);
+
+    cartesian_to_spherical_vectors(compensated, &state->motion.compass);
 }
 
 void mpu9250_read(State *state) {
     static int64_t last_read_time = 0;
-    if (esp_timer_get_time_ms() < last_read_time + MOTION_SENSOR_READ_INTERVAL_MS) {
+    static int64_t last_init_time = 0;
+
+    if (esp_timer_get_time_ms() < last_read_time + MOTION_SENSOR_READ_INTERVAL_MS) return;
+    last_read_time = esp_timer_get_time_ms();
+
+    if (!state->motion.connected) {
+        if (esp_timer_get_time_ms() > last_init_time + 3000) {
+            last_init_time = esp_timer_get_time_ms();
+            mpu9250_init(state);
+        }
         return;
     }
-    last_read_time = esp_timer_get_time_ms();
 
     if (mpu9250_get_whois() == -1) {
         state->motion.connected = false;
+        last_init_time = esp_timer_get_time_ms();
         return;
     }
     state->motion.connected = true;
@@ -213,7 +299,12 @@ void mpu9250_read(State *state) {
     mpu9250_read_compass(state);
 }
 
-void mpu9250_init_compass() {
+int mpu9250_init_compass(MotionState *state) {
+    int device_id = mpu9250_get_whois();
+    state->has_compass = device_id == 0x73;
+
+    if (!state->has_compass) return RESULT_OK;
+
     i2c_cmd_handle_t command = i2c_cmd_link_create();
     i2c_master_start(command);
     i2c_master_write_byte(command, (COMPASS_SENSOR_I2C_ADDRESS << 1) | I2C_MASTER_WRITE, true);
@@ -223,40 +314,61 @@ void mpu9250_init_compass() {
 
     i2c_master_stop(command);
     esp_err_t result = i2c_master_cmd_begin(MAIN_I2C_PORT, command, I2C_TIMEOUT_MS / portTICK_PERIOD_MS);
-    if (result != ESP_OK) {
-        printf("[mpu9250] I2C compass init transmission failed: 0x%03x\n", result);
-    }
     i2c_cmd_link_delete(command);
+
+    delay_ms(20);
+
+    if (result != ESP_OK) {
+        printf("[mpu9250] I2C compass init transmission failed: 0x%03x %s\n", result, esp_err_to_name(result));
+        return RESULT_FAILED;
+    }
+    return RESULT_OK;
 }
 
-void mpu9250_init_motion() {
-    mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x80);    // Reset chip
+int mpu9250_init_motion() {
+    // Reset chip
+    if (mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x80) != RESULT_OK) return RESULT_FAILED;
+
+    int result = RESULT_OK;
     delay_ms(100);
-    mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x00);    // Wake-up chip
+    result |= mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x00); // Wake-up chip
     delay_ms(50);
-    mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x01);    // Auto select clock
+    result |= mpu9250_set_register(MPU9250_REGISTER_PWR_MGMT_1, 0x01); // Auto select clock
     delay_ms(50);
 
-    mpu9250_set_register(MPU9250_REGISTER_CONFIG, 0x03);            // Set bandwidth of gyro and temp to 41/42 Hz
-    mpu9250_set_register(MPU9250_REGISTER_SMPLRT_DIV, 4);           // Set sample rate to 200 Hz
-    mpu9250_set_register(MPU9250_REGISTER_GYRO_CONFIG, 0x01 << 3);  // Set sensitivity to +/-500 dps
-    mpu9250_set_register(MPU9250_REGISTER_XG_OFFSET_H, ((int16_t) (GYRO_X_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
-    mpu9250_set_register(MPU9250_REGISTER_XG_OFFSET_L, ((int16_t) (GYRO_X_OFFSET * 32768 / 500.0 / -2.0)));
-    mpu9250_set_register(MPU9250_REGISTER_YG_OFFSET_H, ((int16_t) (GYRO_Y_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
-    mpu9250_set_register(MPU9250_REGISTER_YG_OFFSET_L, ((int16_t) (GYRO_Y_OFFSET * 32768 / 500.0 / -2.0)));
-    mpu9250_set_register(MPU9250_REGISTER_ZG_OFFSET_H, ((int16_t) (GYRO_Z_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
-    mpu9250_set_register(MPU9250_REGISTER_ZG_OFFSET_L, ((int16_t) (GYRO_Z_OFFSET * 32768 / 500.0 / -2.0)));
-    mpu9250_set_register(MPU9250_REGISTER_ACCEL_CONFIG, 0x01 << 3); // Set sensitivity to +/- 4g
-    mpu9250_set_register(MPU9250_REGISTER_ACCEL_CONFIG2, 0x01);     // Set bandwidth to 184 Hz
-    mpu9250_set_register(MPU9250_REGISTER_INT_PIN_CFG, 0x02);       // Enable master/slave bypass
+    result |= mpu9250_set_register(MPU9250_REGISTER_CONFIG,
+                                   0x03);                                    // Set bandwidth of gyro and temp to 41/42 Hz
+    result |= mpu9250_set_register(MPU9250_REGISTER_SMPLRT_DIV, 4);          // Set sample rate to 200 Hz
+    result |= mpu9250_set_register(MPU9250_REGISTER_GYRO_CONFIG, 0x01 << 3); // Set sensitivity to +/-500 dps
+    result |= mpu9250_set_register(MPU9250_REGISTER_XG_OFFSET_H,
+                                   ((int16_t) (GYRO_X_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
+    result |= mpu9250_set_register(MPU9250_REGISTER_XG_OFFSET_L, ((int16_t) (GYRO_X_OFFSET * 32768 / 500.0 / -2.0)));
+    result |= mpu9250_set_register(MPU9250_REGISTER_YG_OFFSET_H,
+                                   ((int16_t) (GYRO_Y_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
+    result |= mpu9250_set_register(MPU9250_REGISTER_YG_OFFSET_L, ((int16_t) (GYRO_Y_OFFSET * 32768 / 500.0 / -2.0)));
+    result |= mpu9250_set_register(MPU9250_REGISTER_ZG_OFFSET_H,
+                                   ((int16_t) (GYRO_Z_OFFSET * 32768 / 500.0 / -2.0)) >> 8);
+    result |= mpu9250_set_register(MPU9250_REGISTER_ZG_OFFSET_L, ((int16_t) (GYRO_Z_OFFSET * 32768 / 500.0 / -2.0)));
+    result |= mpu9250_set_register(MPU9250_REGISTER_ACCEL_CONFIG, 0x01 << 3); // Set sensitivity to +/- 4g
+    result |= mpu9250_set_register(MPU9250_REGISTER_ACCEL_CONFIG2, 0x01);     // Set bandwidth to 184 Hz
+    result |= mpu9250_set_register(MPU9250_REGISTER_INT_PIN_CFG, 0x02);       // Enable master/slave bypass
+
+    delay_ms(20);
+    return result;
 }
 
-void mpu9250_init() {
+void mpu9250_init(State *state) {
     printf("[mpu9250] Initializing...\n");
 
-    mpu9250_init_motion();
-    mpu9250_init_compass();
+    if (mpu9250_init_motion() != RESULT_OK
+        || mpu9250_init_compass(&state->motion) != RESULT_OK) {
+        printf("[mpu9250] Failed to initialize motion\n");
+        state->motion.connected = false;
+        return;
+    }
+    state->motion.connected = true;
 
-    delay_ms(50);
+    compute_rotation_matrix(state->motion.rotation_matrix, state->motion.bias);
+
     printf("[mpu9250] Init done\n");
 }

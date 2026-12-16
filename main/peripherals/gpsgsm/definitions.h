@@ -5,17 +5,22 @@
 #ifndef CARCOMPUTER_DEFINITIONS_H
 #define CARCOMPUTER_DEFINITIONS_H
 
-#define A9G_CGATT_DISABLE "AT+CGATT=0\r"
-#define A9G_CGATT_ENABLE "AT+CGATT=1\r"
-#define A9G_CGDCONT_DISABLE "AT+CGDCONT=0\r"
-#define A9G_CGDCONT_ENABLE "AT+CGDCONT=1,\"IP\",\"internet\",\"0.0.0.0\",0,0\r"
-#define A9G_CGACT_PNP_DISABLE "AT+CGACT=0\r"
-#define A9G_CGACT_PNP_ENABLE "AT+CGACT=1,1\r"
-#define A9G_AGPS_DISABLE "AT+AGPS=0\r"
-#define A9G_AGPS_ENABLE "AT+AGPS=1\r"
-#define A9G_GPSRD_ENABLE "AT+GPSRD=1\r"
-#define A9G_GET_SIGNAL_QUALITY "AT+CSQ\r"
-#define A9G_RESET "AT+RST=1\r"
+#include <stdbool.h>
+
+#define A9G_INIT "Init..."
+#define A9G_CGATT_DISABLE "AT+CGATT=0"
+#define A9G_CGATT_ENABLE "AT+CGATT=1"
+#define A9G_CGDCONT_DISABLE "AT+CGDCONT=0"
+#define A9G_CGDCONT_ENABLE "AT+CGDCONT=1,\"IP\",\"internet\",\"0.0.0.0\",0,0"
+#define A9G_CGACT_PNP_DISABLE "AT+CGACT=0"
+#define A9G_CGACT_PNP_ENABLE "AT+CGACT=1,1"
+#define A9G_AGPS_DISABLE "AT+AGPS=0"
+#define A9G_AGPS_ENABLE "AT+AGPS=1"
+#define A9G_GPS_ENABLE "AT+GPS=1"
+#define A9G_GPS_DISABLE "AT+GPS=0"
+#define A9G_GPSRD_ENABLE "AT+GPSRD=1"
+#define A9G_GET_SIGNAL_QUALITY "AT+CSQ" // 0-31 signal strength, https://m2msupport.net/m2msupport/atcsq-signal-quality/
+#define A9G_RESET "AT+RST=1"
 
 typedef struct {
     double timestamp;
@@ -42,7 +47,7 @@ typedef struct {
     char latitude_direction;
     double longitude;
     char longitude_direction;
-    double ground_speed;    // knots
+    double ground_speed; // knots
     double ground_heading;
     int date;
     double declination;
@@ -51,31 +56,23 @@ typedef struct {
     unsigned int checksum;
 } NmeaGNRMCMessage;
 
-enum A9Status {
-    A9Status_Unknown = 0,
-    A9Status_Requested,
-    A9Status_Ok,
-    A9Status_Error,
-    A9Status_Disabled,
-};
-
 typedef struct {
-    enum A9Status initialized;
-    enum A9Status network_attached;
-    enum A9Status pnp_parameters_set;
-    enum A9Status pnp_activated;
-    enum A9Status agps_enabled;
-    enum A9Status gps_logging_enabled;
-    bool gps_logging_started;
+    // Use bit fields to reduce memory usage
+    bool initialized: 1;
+    bool network_attached: 1;
+    bool pnp_parameters_set: 1;
+    bool pnp_activated: 1;
+    bool agps_enabled: 1;
+    bool gps_enabled: 1;
+    bool gps_logging_enabled: 1;
+    bool gps_logging_started: 1;
     uint8_t network_error_count;
 } A9GState;
 
-enum SmsState {
+typedef enum {
     Idle = 0,
     Sending,
-    SentSuccess,
-    SentFailed
-};
+} SmsState;
 
 enum A9GCommand {
     A9GCommand_Skip,
@@ -89,6 +86,12 @@ enum A9GCommand {
     A9GCommand_AGPS_Enable,
     A9GCommand_GPSRD_Enable,
     A9GCommand_Reset_Software,
+};
+
+enum SimStatus {
+    SIM_UNKNOWN,
+    SIM_NOT_PRESENT,
+    SIM_PRESENT,
 };
 
 #endif //CARCOMPUTER_DEFINITIONS_H

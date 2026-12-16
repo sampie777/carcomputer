@@ -7,17 +7,19 @@
 #include <esp_vfs_fat.h>
 #include <string.h>
 #include <sys/stat.h>
-//#include <sys/unistd.h>
+#include <sys/unistd.h>
 #include "sd_card.h"
+#include <sys/dirent.h>
 #include "../return_codes.h"
 #include "../utils.h"
 
-static const char *TAG = "SD";
 #define MOUNT_POINT "/sdcard"
+static const char *TAG = "SD";
 const char mount_point[] = MOUNT_POINT;
 
 sdmmc_host_t host = SDSPI_HOST_DEFAULT();
 sdmmc_card_t *card;
+FILE *file = NULL;
 
 /*
 void sd_card_test() {
@@ -74,25 +76,35 @@ void sd_card_test() {
 }
 */
 
-int sd_card_file_append(const char *file_name, const char *line) {
-    char path[64];
+int sd_card_open_file(const char *file_name) {
+    char path[SD_PATH_MAX_LENGTH * 2];
     sprintf(path, "%s/%s", MOUNT_POINT, file_name);
 
-    FILE *file = fopen(path, "a");
+    if (file == NULL) file = fopen(path, "a");
     if (file == NULL) {
         ESP_LOGE(TAG, "Failed to open file for writing: %s", path);
         return RESULT_FAILED;
     }
-    fputs(line, file);
-    fclose(file);
     return RESULT_OK;
 }
 
-void sd_card_create_directory(const char *directory, char *created_directory){
-    char path[64];
-    char directory_safe_name[32];
-    directory_safe_name[min(31, strlen(directory))] = '\0';
-    strcpy(directory_safe_name, directory);
+void sd_card_close_file() {
+    if (file == NULL) return;
+    fclose(file);
+    file = NULL;
+}
+
+void sd_card_create_directory(const char *directory, char *created_directory) {
+    char path[SD_PATH_MAX_LENGTH * 2];
+    char directory_safe_name[SD_DIRECTORY_MAX_LENGTH];
+
+    if (directory == NULL || directory[0] == '\0') {
+        directory = "Default";
+    }
+
+    // Allow only for a max device name length of 32 (B2)
+    strncpy(directory_safe_name, directory, SD_DIRECTORY_MAX_LENGTH - 1);
+    directory_safe_name[SD_DIRECTORY_MAX_LENGTH - 1] = '\0';
 
     string_char_replace(directory_safe_name, ' ', '_');
     string_char_replace(directory_safe_name, '"', '_');
@@ -100,8 +112,12 @@ void sd_card_create_directory(const char *directory, char *created_directory){
     string_char_replace(directory_safe_name, '\\', '/');
     string_char_replace(directory_safe_name, '#', '_');
     string_char_replace(directory_safe_name, '.', '_');
+    string_char_replace(directory_safe_name, ':', '_');
+    string_char_replace(directory_safe_name, ';', '_');
+    string_char_replace(directory_safe_name, '?', '_');
+    string_char_replace(directory_safe_name, '~', '_');
 
-    sprintf(path, "%s/%s", MOUNT_POINT, directory_safe_name);
+    snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, directory_safe_name);
 
     struct stat st;
     if (stat(path, &st) != 0) {
@@ -109,7 +125,79 @@ void sd_card_create_directory(const char *directory, char *created_directory){
         mkdir(path, 0775);
     }
 
-    strcpy(created_directory, directory_safe_name);
+    strncpy(created_directory, directory_safe_name, SD_DIRECTORY_MAX_LENGTH);
+    created_directory[SD_DIRECTORY_MAX_LENGTH - 1] = '\0';
+}
+
+void sd_card_delete_file(const char *file_name) {
+    //    printf("[SD] Deleting file %s\n", file_name);
+    char path[SD_PATH_MAX_LENGTH * 2];
+    snprintf(path, sizeof path, "%s/%s", MOUNT_POINT, file_name);
+
+    struct stat st;
+    if (stat(path, &st) != 0) return;
+
+    sd_card_close_file();
+
+    // Delete it if it exists
+    unlink(path);
+}
+
+int sd_card_rename_file(char *file_name, const char *new_file_name) {
+    char old_path[SD_PATH_MAX_LENGTH * 2];
+    char new_path[SD_PATH_MAX_LENGTH * 2];
+    snprintf(old_path, sizeof old_path, "%s/%s", MOUNT_POINT, file_name);
+    snprintf(new_path, sizeof new_path, "%s/%s", MOUNT_POINT, new_file_name);
+
+    if (rename(old_path, new_path) != 0) {
+        ESP_LOGE(TAG, "Rename failed");
+        return RESULT_FAILED;
+    }
+
+    strncpy(file_name, new_file_name, SD_PATH_MAX_LENGTH - 1);
+    file_name[SD_PATH_MAX_LENGTH - 1] = '\0';
+    return RESULT_OK;
+}
+
+/**
+ * Flush the file and periodically close it to prevent data loss
+ */
+void sd_card_flush_file() {
+    static int64_t last_closed_time = 0;
+    if (file == NULL) return;
+
+    fflush(file);
+
+    if (esp_timer_get_time_ms() < last_closed_time + SD_CLOSE_FILE_INTERVAL_MS) return;
+    last_closed_time = esp_timer_get_time_ms();
+    sd_card_close_file();
+}
+
+int sd_card_file_append(const char *file_name, const char *line) {
+    if (sd_card_open_file(file_name) != RESULT_OK) return RESULT_FAILED;
+
+    char path[SD_PATH_MAX_LENGTH * 2];
+    snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, file_name);
+
+    if (fputs(line, file) == EOF) {
+        ESP_LOGE(TAG, "Failed to write to file: %s", path);
+        sd_card_close_file();
+        return RESULT_FAILED;
+    } else {
+        sd_card_flush_file();
+    }
+    return RESULT_OK;
+}
+
+int sd_card_does_filename_exists(const char *directory,
+                                 const char *base_file_name,
+                                 uint16_t i,
+                                 const char *base_file_extension) {
+    char path[SD_PATH_MAX_LENGTH * 2];
+    char new_file_name[SD_PATH_MAX_LENGTH];
+    snprintf(new_file_name, sizeof(new_file_name), "%s/%s-%d.%s", directory, base_file_name, i, base_file_extension);
+    snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, new_file_name);
+    return access(path, F_OK) == 0;
 }
 
 /**
@@ -118,49 +206,96 @@ void sd_card_create_directory(const char *directory, char *created_directory){
  * When no new filename can be generated (because all options are taken), the output filename will include the word 'overflow'
  * to indicate it is an overflow file. This file will be usable, although not persistent.
   * @param base_file_name
-  * @param iteration        Iteration number to start with
-  * @param file_name_out    The new file name will be stored in here (size: 32)
+  * @param file_name_out    The new file name will be stored in here (size: PATH_MAX_LENGTH)
   */
-int sd_card_create_file_incremental(const char *directory, const char *base_file_name, const char *base_file_extension, char *file_name_out) {
-    char path[128];
-    char created_directory[32];
-    char new_file_name[64];
-    struct stat st;
+int sd_card_create_file_incremental(BootState *boot_state, const char *directory,
+                                    const char *base_file_name,
+                                    const char *base_file_extension,
+                                    char *file_name_out) {
+    char created_directory[SD_DIRECTORY_MAX_LENGTH];
+    char new_file_name[SD_PATH_MAX_LENGTH];
 
     sd_card_create_directory(directory, created_directory);
 
-    for (uint16_t i = 0; i < 65535; i++) {
-        sprintf(new_file_name, "%s/%s-%d.%s", created_directory, base_file_name, i, base_file_extension);
-        sprintf(path, "%s/%s", MOUNT_POINT, new_file_name);
+    // Optimize the search for the next available file name using binary search
+    int32_t x = 1 << SD_FILE_SEARCH_MAX_POWER;
 
-        if (stat(path, &st) != 0) {
-            memcpy(file_name_out, new_file_name, 32);
-            return RESULT_OK;
-        }
+    // Cut search time drastically as we don't expect 65000 trips
+    if (!sd_card_does_filename_exists(created_directory, base_file_name, 1 << (SD_FILE_SEARCH_MIN_POWER + 1), base_file_extension)) {
+        x = 1 << SD_FILE_SEARCH_MIN_POWER;
+    } else {
+        boot_state->max_progress += SD_FILE_SEARCH_MAX_POWER - SD_FILE_SEARCH_MIN_POWER;
     }
 
-    sprintf(new_file_name, "%s/%s-overflow.%s", created_directory, base_file_name, base_file_extension);
-    memcpy(file_name_out, new_file_name, 32);
+    uint16_t i = x;
+    while (x >= 1) {
+        x /= 2;
+        if (!sd_card_does_filename_exists(created_directory, base_file_name, i, base_file_extension)) {
+            if (x == 0) break;
+            i -= x;
+        } else {
+            if (x == 0) i++;
+            i += x;
+        }
+
+        boot_state->progress++;
+    }
+
+    snprintf(new_file_name, sizeof(new_file_name), "%s/%s-%d.%s",
+             created_directory, base_file_name, i, base_file_extension);
+
+    if (!sd_card_does_filename_exists(created_directory, base_file_name, i, base_file_extension)) {
+        memcpy(file_name_out, new_file_name, SD_PATH_MAX_LENGTH);
+        return RESULT_OK;
+    }
+
+    snprintf(new_file_name, sizeof(new_file_name), "%s/%s-overflow.%s",
+             created_directory, base_file_name, base_file_extension);
+    memcpy(file_name_out, new_file_name, SD_PATH_MAX_LENGTH);
     return RESULT_OVERFLOW;
 }
 
-void sd_card_deinit(State *state) {
-    // All done, unmount partition and disable SPI peripheral
-    esp_vfs_fat_sdcard_unmount(mount_point, card);
-    ESP_LOGI(TAG, "Card unmounted");
-    state->storage.is_connected = false;
+void list_files_on_sd_card(const char *directory) {
+    char path[SD_PATH_MAX_LENGTH * 2];
+    sprintf(path, "%s/%s", MOUNT_POINT, directory);
+
+    DIR *dir;
+    struct dirent *entry;
+
+    if ((dir = opendir(path)) == NULL) {
+        perror("opendir() error");
+    } else {
+        printf("Contents of %s:\n", path);
+        while ((entry = readdir(dir)) != NULL) {
+            printf("%s\n", entry->d_name);
+        }
+        closedir(dir);
+    }
+}
+
+int sd_card_deinit() {
+    sd_card_close_file();
+    if (card != NULL) {
+        esp_vfs_fat_sdcard_unmount(mount_point, card);
+        card = NULL;
+    }
+    return RESULT_OK;
 }
 
 int sd_card_init() {
     printf("[SD] Initializing...\n");
 
-    host.max_freq_khz = 15000;
+    if (card != NULL) {
+        sd_card_deinit();
+    }
+
+    host.max_freq_khz = SDMMC_FREQ_PROBING;
     host.slot = SPI_DEFAULT_HOST;
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
-            .format_if_mount_failed = false,
-            .max_files = 5,
-            .allocation_unit_size = 16 * 1024
+        .format_if_mount_failed = false,
+        .max_files = 5,
+        .allocation_unit_size = 16 * 1024
     };
 
     sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
@@ -173,10 +308,10 @@ int sd_card_init() {
     if (ret != ESP_OK) {
         if (ret == ESP_FAIL) {
             ESP_LOGE(TAG, "Failed to mount filesystem. "
-                          "If you want the card to be formatted, set the EXAMPLE_FORMAT_IF_MOUNT_FAILED menuconfig option.");
+                     "If you want the card to be formatted, set the EXAMPLE_FORMAT_IF_MOUNT_FAILED menuconfig option.");
         } else {
             ESP_LOGE(TAG, "Failed to initialize the card (%s). "
-                          "Make sure SD card lines have pull-up resistors in place.", esp_err_to_name(ret));
+                     "Make sure SD card lines have pull-up resistors in place.", esp_err_to_name(ret));
         }
         return RESULT_FAILED;
     }

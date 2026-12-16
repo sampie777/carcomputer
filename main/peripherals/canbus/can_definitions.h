@@ -8,15 +8,17 @@
 /* Rpm message */
 #define CAN_ID_RPM 385
 #define CAN_LENGTH_RPM 8
+#define CAN_RPM_CALIBRATION 7.6188
 
 /* Ignition message */
 #define CAN_ID_IGNITION 640
 #define CAN_LENGTH_IGNITION 8
+#define CAN_IGNITION_DRIVERS_SEATBELT_BIT 1
 
 /* Speed & brake message */
 #define CAN_ID_SPEED_AND_BRAKE 852
-#define CAN_LENGTH_SPEED 8
-#define CAN_LENGTH_BRAKE CAN_LENGTH_SPEED
+#define CAN_LENGTH_SPEED_AND_BRAKE 8
+#define CAN_SPEED_CALIBRATION 94.0
 
 /* Door lock message */
 #define CAN_ID_DOOR_LOCKS 856
@@ -35,10 +37,12 @@
 /* Odometer message */
 #define CAN_ID_ODOMETER 1477
 #define CAN_LENGTH_ODOMETER 8
+#define CAN_ODOMETER_PARKING_BRAKE_BIT 2
 
 /* Gear and lights message */
 #define CAN_ID_GEAR_LIGHTS 1549
 #define CAN_LENGTH_GEAR_LIGHTS 8
+#define CAN_GEAR_LIGHTS_IGNITION_BIT 5
 #define CAN_GEAR_LIGHTS_REVERSE_BIT 4
 #define CAN_GEAR_LIGHTS_IS_LOCKED_BIT 4
 

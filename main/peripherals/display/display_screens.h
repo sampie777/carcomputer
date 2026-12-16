@@ -8,18 +8,19 @@
 #include "../../state.h"
 #include "sh1106.h"
 
-void content_server_registration(State *state, SH1106Config *sh1106);
-
-void content_cruise_control(State *state, SH1106Config *sh1106);
-
-void content_power_off_count_down(State *state, SH1106Config *sh1106);
-
-void content_motion_sensors_data(const State *state, SH1106Config *sh1106);
-
-void content_location_data(const State *state, SH1106Config *sh1106);
-
-void content_config(const State *state, SH1106Config *sh1106);
-
-void content_main_menu(const State *state, SH1106Config *sh1106);
+void content_main_menu(const State *state, SH1106Config *display);
+void content_power_off_count_down(State *state, SH1106Config *display);
+void content_motion_sensors_data(const State *state, SH1106Config *display);
+void content_motion_sensors_data_graphical(const State *state, SH1106Config *display);
+void content_sensors_input(const State *state, SH1106Config *display);
+void content_actions(const State *state, SH1106Config *display);
+void content_location_data(const State *state, SH1106Config *display);
+void content_activate_diagnostics(const State *state, SH1106Config *display);
+void content_about(const State *state, SH1106Config *display);
+void content_about_cruise_control(const State *state, SH1106Config *display);
+void content_about_car(const State *state, SH1106Config *display);
+void content_boot_screen(const State *state, SH1106Config *display);
+void content_pid_config(const State *state, SH1106Config *display);
+void content_pid_config_edit(const State *state, SH1106Config *display);
 
 #endif //CARCOMPUTER_DISPLAY_SCREENS_H

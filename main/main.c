@@ -1,109 +1,48 @@
-#include <sys/cdefs.h>
-#include <stdio.h>
-#include <driver/adc.h>
 #include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "config.h"
 #include "state.h"
-#include "control/control.h"
+#include "version.h"
+#include "tasks/task_primary.h"
+#include "tasks/task_secondary.h"
 #include "connectivity/i2c.h"
-#include "connectivity/spi.h"
-#include "peripherals/display/display.h"
-#include "peripherals/gpsgsm/gpsgsm.h"
-#include "control/data_logger.h"
-#include "control/security.h"
-#include "backend/server.h"
-#include "utils/nvs.h"
-#include "return_codes.h"
 
-#if WIFI_ENABLE
-#include "connectivity/wifi.h"
-#endif
-#if BLUETOOTH_ENABLE
-#include "connectivity/bluetooth.h"
-#endif
+#define PRIMARY_TASK_STACK_SIZE (32000)
+#define SECONDARY_TASK_STACK_SIZE (8000)
 
+// Setting up the different tasks
+void app_main(void) {
+    printf("APP_VERSION %s\n", APP_VERSION);
 
-_Noreturn void process_gui(void *args) {
-    State *state = args;
-    display_init();
-
-    while (1) {
-        display_update(state);
-    }
-    vTaskDelete(NULL);
-}
-
-_Noreturn void process_main(State *state) {
-    adc1_config_width(ADC_RESOLUTION - 9);
+    // Install the I2C drivers before any task starts using them (both the primary and secondary task use I2C)
     i2c_init();
-    spi_init(state);
-    security_init();
-    control_init(state);
-    gpsgsm_init(&state->a9g);
-#if BLUETOOTH_ENABLE
-    bluetooth_init(state);
-#endif
-#if WIFI_ENABLE
-    wifi_init(state);
-#endif
-    server_init(state);
-    data_logger_init(state);
 
-    state->is_booting = false;
+    static State state = {0};
+    state.boot.is_booting = true;
+    state.power_off_count_down_sec = -1;
+    state.speed_control.cruise_control.pidKp = CRUISE_CONTROL_PID_Kp;
+    state.speed_control.cruise_control.pidKi = CRUISE_CONTROL_PID_Ki;
+    state.speed_control.cruise_control.pidKd = CRUISE_CONTROL_PID_Kd;
+    state.device_name = "Default";
+    state.location.time.timezone = 2; // GMT+2
+    state.motion.bias.x = 1.1;
+    state.motion.bias.y = -0.04;
+    state.motion.bias.z = 0.01;
 
-    while (1) {
-        // Collect data
-        control_read_can_bus(state);
-        control_read_analog_sensors(state);
-        control_read_user_input(state);
-        gpsgsm_process(state);
+    xTaskCreatePinnedToCore(
+        task_primary,
+        "task_primary",
+        PRIMARY_TASK_STACK_SIZE,
+        &state,
+        2,
+        NULL,
+        0);
 
-        // Process data
-        security_step(state);
-        control_mpu_power(state);
-        control_door_lock(state);
-        control_trip_logger(state);
-        control_cruise_control(state);
-        control_crash_detection(state);
-        control_car_gear(state);
-
-        data_logger_process(state);
-
-#if WIFI_ENABLE
-        wifi_scan(state);
-#endif
-        server_process(state);
-    }
-}
-
-void init(State *state) {
-    nvs_init();
-
-    size_t length;
-    int result = nvs_read_device_name(&(state->device_name), &length);
-    if (length == 0 || result != RESULT_OK) {
-        state->device_name = "Unregistered";
-    }
-}
-
-// Running on main core
-__attribute__((unused)) void app_main(void) {
-    State state = {
-            .is_booting = true,
-            .power_off_count_down_sec = -1,
-            .location.time.timezone = 2,    // GMT+2
-            .device_name = "Unregistered"
-    };
-
-    init(&state);
-
-    // Init second core
-    portBASE_TYPE result = xTaskCreatePinnedToCore(&process_gui, "process_gui",
-                                                   3584 + 512, &state,
-                                                   0, NULL, 1);
-    if (result != pdTRUE) {
-        printf("Failed to create task for second core\n");
-    }
-
-    process_main(&state);
+    xTaskCreatePinnedToCore(
+        task_secondary,
+        "task_secondary",
+        SECONDARY_TASK_STACK_SIZE,
+        &state,
+        1,
+        NULL,
+        1);
 }

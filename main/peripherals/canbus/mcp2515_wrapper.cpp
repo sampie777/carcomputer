@@ -15,12 +15,26 @@
 static MCP2515 *mcp2515;
 
 int mcp2515_init(bool listen_only) {
+    static bool was_disconnected = false;
+    static bool is_registered = false;
     static spi_device_handle_t spi_handle;
-    spi_register_device(&spi_handle, CANBUS_CHIP_SELECT_PIN);
 
-    mcp2515 = new MCP2515(&spi_handle);
-    if (mcp2515->reset() != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to reset\n");
+    if (!is_registered) {
+        spi_register_device(&spi_handle, CANBUS_CHIP_SELECT_PIN);
+        mcp2515 = new MCP2515(&spi_handle);
+        is_registered = true;
+    }
+
+    if (mcp2515->reset() != MCP2515::ERROR_OK) {
+        // Reduce logging
+        if (!was_disconnected) {
+            printf("[mcp2515] Failed to reset\n");
+            was_disconnected = true;
+        }
+        return RESULT_DISCONNECTED;
+    }
+    was_disconnected = false;
+
     if (mcp2515->setBitrate(CAN_500KBPS, MCP_8MHZ) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set bitrate\n");
 
@@ -65,8 +79,35 @@ int mcp2515_init(bool listen_only) {
 
 int mcp2515_read_message(CanMessage *message) {
     can_frame frame = {};
-    if (mcp2515->readMessage(&frame) != MCP2515::ERROR_OK) {
+    MCP2515::ERROR result = mcp2515->readMessage(&frame);
+
+    if (result == MCP2515::ERROR_NOMSG) {
+        mcp2515->clearERRIF();
+        mcp2515->clearMERR();
         return RESULT_EMPTY;
+    }
+    if (result != MCP2515::ERROR_OK) {
+        mcp2515->clearERRIF();
+        mcp2515->clearMERR();
+        printf("CAN readMessage error = ");
+        switch (result) {
+            case MCP2515::ERROR_FAIL:
+                printf("ERROR_FAIL");
+                break;
+            case MCP2515::ERROR_ALLTXBUSY:
+                printf("ERROR_ALLTX");
+                break;
+            case MCP2515::ERROR_FAILINIT:
+                printf("ERROR_FAILI");
+                break;
+            case MCP2515::ERROR_FAILTX:
+                printf("ERROR_FAILT");
+                break;
+            default:
+                printf("%i", result);
+        }
+        printf("\n");
+        return RESULT_FAILED;
     }
     message->id = frame.can_id;
     message->length = frame.can_dlc;
@@ -76,9 +117,9 @@ int mcp2515_read_message(CanMessage *message) {
 
 int mcp2515_send_message(const CanMessage *message) {
     struct can_frame frame = {
-            .can_id = message->id,
-            .can_dlc = message->length,
-            .data = {0, 0, 0, 0, 0, 0, 0, 0}
+        .can_id = message->id,
+        .can_dlc = message->length,
+        .data = {0, 0, 0, 0, 0, 0, 0, 0}
     };
     memcpy(frame.data, message->data, message->length);
 
