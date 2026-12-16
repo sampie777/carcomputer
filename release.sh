@@ -107,7 +107,7 @@ function preflightCheck {
 
 function getCurrentVersion {
   local version
-  version=$(grep 'APP_VERSION = "' ./main/version.h | awk -F'"' '{print $2}' || true)
+  version=$(grep -E 'APP_VERSION[[:space:]]*=?[[:space:]]*"' ./main/version.h | head -n 1 | awk -F'"' '{print $2}' || true)
   if [[ -z "${version}" ]]; then
     echo "Error: Could not parse APP_VERSION from ./main/version.h." >&2
     exit 1
@@ -136,7 +136,10 @@ function setVersion() {
     exit 1
   fi
 
-  sed -i -e "s/APP_VERSION = \".*\";/APP_VERSION = \"${version}\";/g" ./main/version.h
+  local tmp_file
+  tmp_file=$(mktemp)
+  sed -E "s/(APP_VERSION[[:space:]]*=?[[:space:]]*)\"[^\"]*\"/\1\"${version}\"/g" ./main/version.h > "${tmp_file}"
+  mv "${tmp_file}" ./main/version.h
 }
 
 function releasePatch {
