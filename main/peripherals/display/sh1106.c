@@ -142,8 +142,22 @@ int sh1106_draw_string_with_spacing(SH1106Config *config, int x, int y, FontSize
             continue;
         }
 
+        // If current char starts with empty space, move it a bit to the left
+        if (font[c[i] * font_width] == 0x00) {
+            offset_x -= size;
+        }
+
         sh1106_draw_char(config, x + offset_x, y, size, color, c[i]);
-        offset_x += (font_width + text_spacing) * size;
+        offset_x += font_width * size;
+
+        // If current char does not end with empty space, move the next char a bit to the right
+        if (font[c[i] * font_width + font_width - 1] != 0x00) {
+            offset_x += size;
+        }
+
+        if (text_spacing != 0 && i < length - 1) {
+            offset_x += text_spacing * size;
+        }
     }
 
     return offset_x;

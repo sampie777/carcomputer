@@ -9,7 +9,7 @@
 #include "../../utils.h"
 #include "../adc.h"
 #include "special_chars.h"
-#include "build_info.h"
+#include "../../build_info.h"
 #include "font.h"
 
 /**
@@ -264,12 +264,21 @@ void content_sensors_input(const State *state, SH1106Config *display) {
     offset_x += 14 * (font_width + 1);
     snprintf(buffer, sizeof buffer, "%4d", state->buttons.button1);
     sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_x = 2;
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Steer: %+6.1f%c", state->car.steering_angle, SPECIAL_CHAR_DEGREES);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 }
 
 char *content_actions_get_option_text(ActionsScreenOptions option_index) {
     switch (option_index) {
         case ScreenActionsOptions_LockDoors:
             return "Lock doors";
+        case ScreenActionsOptions_BcmActions:
+            return "Car actions";
+        case ScreenActionsOptions_ReadDtcs:
+            return "Read DTCs";
         case ScreenActionsOptions_ActivateSeatbelt:
             return "Set seatbelt on";
         case ScreenActionsOptions_ActivateDiagnostics:
@@ -769,4 +778,112 @@ void content_compass_calibration(const State *state, SH1106Config *display) {
              state->motion.compass_y,
              state->motion.compass_z);
     sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, buffer);
+}
+
+static char *content_bcm_actions_get_option_text(BcmActionsScreenOptions option_index) {
+    switch (option_index) {
+        case ScreenBcmActionsOptions_LockAllDoors:
+            return "Lock all doors";
+        case ScreenBcmActionsOptions_LockOtherDoors:
+            return "Lock other doors";
+        case ScreenBcmActionsOptions_OpenBoot:
+            return "Open boot";
+        case ScreenBcmActionsOptions_RearHeater:
+            return "Rear heater (5s)";
+        case ScreenBcmActionsOptions_Beep1:
+            return "Beep 1 (5s)";
+        case ScreenBcmActionsOptions_TripleBeep:
+            return "Triple beep (5s)";
+        case ScreenBcmActionsOptions_Beep2:
+            return "Beep 2 (5s)";
+        case ScreenBcmActionsOptions_RightBlinker:
+            return "Right blinker (5s)";
+        case ScreenBcmActionsOptions_Daylights:
+            return "Daylights (5s)";
+        case ScreenBcmActionsOptions_Headlights:
+            return "Headlights (5s)";
+        case ScreenBcmActionsOptions_RearFog:
+            return "Rear fog (5s)";
+        case ScreenBcmActionsOptions_FrontWipers:
+            return "Front wipers (5s)";
+        case ScreenBcmActionsOptions_RearWiper:
+            return "Rear wiper (5s)";
+        case ScreenBcmActionsOptions_KeyLight:
+            return "Key light (5s)";
+        case ScreenBcmActionsOptions_DoorLight:
+            return "Door light (5s)";
+        default:
+            return "";
+    }
+}
+
+void content_bcm_actions(const State *state, SH1106Config *display) {
+    static int options_start_index = 0;
+    const int selection_item_height = 12;
+    const int options_total_height = display->height - STATUS_BAR_HEIGHT - 2;
+    const int total_displayable_options = options_total_height / selection_item_height;
+
+    if ((int) state->display.bcm_actions_option_selection >= options_start_index + total_displayable_options) {
+        options_start_index = (int) state->display.bcm_actions_option_selection - total_displayable_options + 1;
+    } else if ((int) state->display.bcm_actions_option_selection < options_start_index) {
+        options_start_index = (int) state->display.bcm_actions_option_selection;
+    }
+
+    for (int i = 0; i <= total_displayable_options; i++) {
+        int y = STATUS_BAR_HEIGHT + 2 + i * selection_item_height;
+        char *label = content_bcm_actions_get_option_text(options_start_index + i);
+        content_main_menu_option(display, y, selection_item_height, label,
+                                 (int) state->display.bcm_actions_option_selection == options_start_index + i);
+    }
+}
+
+void content_dtc_read(const State *state, SH1106Config *display) {
+    const DtcReadState *dtc = &state->dtc_read;
+    char buffer[32];
+
+    if (dtc->step == DtcReadStep_EcmWaitReady
+        || dtc->step == DtcReadStep_EcmStored
+        || dtc->step == DtcReadStep_EcmPending) {
+        sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "Reading ECM...");
+        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "BACK:cancel");
+        return;
+    }
+
+    if (dtc->step == DtcReadStep_BcmWaitReady
+        || dtc->step == DtcReadStep_BcmSession
+        || dtc->step == DtcReadStep_BcmRead17
+        || dtc->step == DtcReadStep_BcmRead18) {
+        sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "Reading BCM...");
+        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "BACK:cancel");
+        return;
+    }
+
+    if (dtc->step == DtcReadStep_Failed) {
+        sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "CAN filter failed");
+        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry  BACK:exit");
+        return;
+    }
+
+    char ecm_str[4];
+    char bcm_str[4];
+    if (dtc->ecm_responded) snprintf(ecm_str, sizeof ecm_str, "%u", dtc->ecm_count);
+    else snprintf(ecm_str, sizeof ecm_str, "--");
+    if (dtc->bcm_responded) snprintf(bcm_str, sizeof bcm_str, "%u", dtc->bcm_count);
+    else snprintf(bcm_str, sizeof bcm_str, "--");
+
+    snprintf(buffer, sizeof buffer, "ECM:%s  BCM:%s", ecm_str, bcm_str);
+    sh1106_draw_string_centered_x(display, STATUS_BAR_HEIGHT + 5, FONT_SMALL, FONT_WHITE, buffer);
+
+    if (dtc->entry_count == 0) {
+        sh1106_draw_string_centered_x(display, 30, FONT_SMALL, FONT_WHITE, "No error codes");
+    } else {
+        for (int i = 0; i < 2; i++) {
+            int idx = dtc->scroll_index + i;
+            if (idx >= dtc->entry_count) break;
+            snprintf(buffer, sizeof buffer, "%d/%u %s", idx + 1, dtc->entry_count, dtc->entries[idx].label);
+            sh1106_draw_string(display, 2, 26 + i * 12, FONT_SMALL, FONT_WHITE, buffer);
+        }
+    }
+
+    sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry  BACK:exit");
 }

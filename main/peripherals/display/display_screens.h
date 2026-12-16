@@ -24,5 +24,7 @@ void content_pid_config(const State *state, SH1106Config *display);
 void content_pid_config_edit(const State *state, SH1106Config *display);
 void content_motion_calibration(const State *state, SH1106Config *display);
 void content_compass_calibration(const State *state, SH1106Config *display);
+void content_bcm_actions(const State *state, SH1106Config *display);
+void content_dtc_read(const State *state, SH1106Config *display);
 
 #endif //CARCOMPUTER_DISPLAY_SCREENS_H

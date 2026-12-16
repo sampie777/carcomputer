@@ -15,6 +15,7 @@ extern "C" {
     int mcp2515_init(bool listen_only);
     int mcp2515_read_message(CanMessage *message);
     int mcp2515_send_message(const CanMessage *message);
+    int mcp2515_set_diag_filter(uint32_t rx_id);
     uint8_t mcp2515_get_mode();
     uint8_t mcp2515_get_config3();
 

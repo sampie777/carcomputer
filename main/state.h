@@ -23,6 +23,8 @@ typedef enum {
     Screen_PidConfig,
     Screen_MotionCalibration,
     Screen_CompassCalibration,
+    Screen_BcmActions,
+    Screen_DtcRead,
 } Screen;
 
 typedef enum {
@@ -79,6 +81,8 @@ typedef enum {
 
 typedef enum {
     ScreenActionsOptions_LockDoors,
+    ScreenActionsOptions_BcmActions,
+    ScreenActionsOptions_ReadDtcs,
     ScreenActionsOptions_ActivateSeatbelt,
     ScreenActionsOptions_ActivateDiagnostics,
     ScreenActionsOptions_ActivateSim,
@@ -88,6 +92,25 @@ typedef enum {
     ScreenActionsOptions_CalibrateCompass,
     ScreenActionsOptions_MAX_VALUE,
 } ActionsScreenOptions;
+
+typedef enum {
+    ScreenBcmActionsOptions_LockAllDoors,
+    ScreenBcmActionsOptions_LockOtherDoors,
+    ScreenBcmActionsOptions_OpenBoot,
+    ScreenBcmActionsOptions_RearHeater,
+    ScreenBcmActionsOptions_Beep1,
+    ScreenBcmActionsOptions_TripleBeep,
+    ScreenBcmActionsOptions_Beep2,
+    ScreenBcmActionsOptions_RightBlinker,
+    ScreenBcmActionsOptions_Daylights,
+    ScreenBcmActionsOptions_Headlights,
+    ScreenBcmActionsOptions_RearFog,
+    ScreenBcmActionsOptions_FrontWipers,
+    ScreenBcmActionsOptions_RearWiper,
+    ScreenBcmActionsOptions_KeyLight,
+    ScreenBcmActionsOptions_DoorLight,
+    ScreenBcmActionsOptions_MAX_VALUE,
+} BcmActionsScreenOptions;
 
 typedef enum {
     PidConfigScreenOptionsType_P,
@@ -124,6 +147,7 @@ typedef struct {
     Screen current_screen;
     MainMenuScreenOptions menu_option_selection;
     ActionsScreenOptions actions_option_selection;
+    BcmActionsScreenOptions bcm_actions_option_selection;
     PidConfigScreenOptions pid_config;
     SubScreen subscreen;
 } DisplayState;
@@ -176,6 +200,7 @@ typedef struct {
     double acceleration; // Value in m/s2
     double rpm;          // Absolute value in rpm
     uint16_t rpm_raw;
+    double steering_angle; // Degrees
     int64_t last_can_message_time;
     uint32_t odometer_start;
     uint32_t odometer;
@@ -323,6 +348,37 @@ typedef struct {
     int64_t process_estimated_end_time;
 } Diagnostics;
 
+#define DTC_MAX_ENTRIES 16
+
+typedef enum {
+    DtcReadStep_Idle = 0,
+    DtcReadStep_EcmWaitReady,
+    DtcReadStep_EcmStored,
+    DtcReadStep_EcmPending,
+    DtcReadStep_BcmWaitReady,
+    DtcReadStep_BcmSession,
+    DtcReadStep_BcmRead17,
+    DtcReadStep_BcmRead18,
+    DtcReadStep_Done,
+    DtcReadStep_Failed,
+} DtcReadStep;
+
+typedef struct {
+    char label[14];
+} DtcEntry;
+
+typedef struct {
+    DtcReadStep step;
+    int64_t step_start_time;
+    bool ecm_responded;
+    bool bcm_responded;
+    uint8_t ecm_count;
+    uint8_t bcm_count;
+    DtcEntry entries[DTC_MAX_ENTRIES];
+    uint8_t entry_count;
+    int scroll_index;
+} DtcReadState;
+
 typedef struct {
     int button0;
     int button1;
@@ -349,6 +405,7 @@ typedef struct {
     GsmState gsm;
     A9GState a9g;
     Diagnostics diagnostics;
+    DtcReadState dtc_read;
     ButtonsState buttons;
     BootState boot;
 } State;

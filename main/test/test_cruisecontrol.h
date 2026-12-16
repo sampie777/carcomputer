@@ -8,6 +8,7 @@
 #include "../state.h"
 
 void test_cruise_control(void);
+void test_cruise_control_steering(void);
 void test_speed_control(void);
 
 #endif //CARCOMPUTER_TEST_CRUISECONTROL_H

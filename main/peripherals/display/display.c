@@ -10,7 +10,7 @@
 #include "../../utils.h"
 #include "sh1106.h"
 #include "icons.h"
-#include "build_info.h"
+#include "../../build_info.h"
 #include "../../error_codes.h"
 #include "display_screens.h"
 #include "../../return_codes.h"
@@ -310,6 +310,12 @@ void show_screen(State *state, SH1106Config *display) {
             break;
         case Screen_CompassCalibration:
             content_compass_calibration(state, display);
+            break;
+        case Screen_BcmActions:
+            content_bcm_actions(state, display);
+            break;
+        case Screen_DtcRead:
+            content_dtc_read(state, display);
             break;
     }
 }

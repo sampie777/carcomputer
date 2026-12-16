@@ -56,6 +56,14 @@ void control_buttons_handle(State *state, Button button) {
                     case ScreenActionsOptions_LockDoors:
                         canbus_send_lock_doors(state, true);
                         break;
+                    case ScreenActionsOptions_BcmActions:
+                        state->display.bcm_actions_option_selection = 0;
+                        state->display.current_screen = Screen_BcmActions;
+                        break;
+                    case ScreenActionsOptions_ReadDtcs:
+                        state->display.current_screen = Screen_DtcRead;
+                        canbus_dtc_read_start(state);
+                        break;
                     case ScreenActionsOptions_ActivateSeatbelt:
                         canbus_send_seatbelt_message(state, true);
                         break;
@@ -100,6 +108,14 @@ void control_buttons_handle(State *state, Button button) {
                 state->display.current_screen = Screen_Actions;
                 break;
             }
+            if (state->display.current_screen == Screen_BcmActions) {
+                canbus_send_bcm_action(state->display.bcm_actions_option_selection);
+                break;
+            }
+            if (state->display.current_screen == Screen_DtcRead) {
+                canbus_dtc_read_start(state);
+                break;
+            }
             if (state->display.current_screen == Screen_PidConfig) {
                 if (state->display.subscreen.pid_config == SubScreenPidConfig_Select) {
                     if (state->display.pid_config.selected_type == PidConfigScreenOptionsType_SpeedLimiter) {
@@ -138,6 +154,16 @@ void control_buttons_handle(State *state, Button button) {
             }
             if (state->display.current_screen == Screen_Actions) {
                 previous_option((int *) &state->display.actions_option_selection, ScreenActionsOptions_MAX_VALUE);
+                break;
+            }
+            if (state->display.current_screen == Screen_BcmActions) {
+                previous_option((int *) &state->display.bcm_actions_option_selection, ScreenBcmActionsOptions_MAX_VALUE);
+                break;
+            }
+            if (state->display.current_screen == Screen_DtcRead) {
+                if (state->dtc_read.entry_count > 2 && state->dtc_read.scroll_index > 0) {
+                    state->dtc_read.scroll_index--;
+                }
                 break;
             }
             if (state->display.current_screen == Screen_Sensors) {
@@ -190,6 +216,16 @@ void control_buttons_handle(State *state, Button button) {
             }
             if (state->display.current_screen == Screen_Actions) {
                 next_option((int *) &state->display.actions_option_selection, ScreenActionsOptions_MAX_VALUE);
+                break;
+            }
+            if (state->display.current_screen == Screen_BcmActions) {
+                next_option((int *) &state->display.bcm_actions_option_selection, ScreenBcmActionsOptions_MAX_VALUE);
+                break;
+            }
+            if (state->display.current_screen == Screen_DtcRead) {
+                if (state->dtc_read.entry_count > 2 && state->dtc_read.scroll_index < state->dtc_read.entry_count - 2) {
+                    state->dtc_read.scroll_index++;
+                }
                 break;
             }
             if (state->display.current_screen == Screen_Sensors) {
@@ -271,6 +307,15 @@ void control_buttons_handle(State *state, Button button) {
             if (state->display.current_screen == Screen_CompassCalibration) {
                 state->motion.compass_offset = state->motion.compass_calibration.previous_offset;
                 state->motion.compass_calibration.active = false;
+                state->display.current_screen = Screen_Actions;
+                break;
+            }
+            if (state->display.current_screen == Screen_BcmActions) {
+                state->display.current_screen = Screen_Actions;
+                break;
+            }
+            if (state->display.current_screen == Screen_DtcRead) {
+                canbus_dtc_read_stop(state);
                 state->display.current_screen = Screen_Actions;
                 break;
             }

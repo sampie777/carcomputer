@@ -14,6 +14,30 @@
 
 static MCP2515 *mcp2515;
 
+static int mcp2515_apply_default_filters() {
+    // TEMP CAN sniffer: accept all standard IDs
+    if (mcp2515->setFilterMask(MCP2515::MASK0, false, 0x0000) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter mask 0\n");
+    if (mcp2515->setFilter(MCP2515::RXF0, false, 0x0000) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 0\n");
+    if (mcp2515->setFilter(MCP2515::RXF1, false, 0x0000) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 1\n");
+
+    // Low priority buffer (which is also used as rollover)
+    if (mcp2515->setFilterMask(MCP2515::MASK1, false, 0x0000) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter mask 1\n");
+    if (mcp2515->setFilter(MCP2515::RXF2, false, CAN_ID_IGNITION) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 2\n");
+    if (mcp2515->setFilter(MCP2515::RXF3, false, CAN_ID_STEERING_ANGLE) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 3\n");
+    if (mcp2515->setFilter(MCP2515::RXF4, false, CAN_ID_ODOMETER) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 4\n");
+    if (mcp2515->setFilter(MCP2515::RXF5, false, CAN_ID_GEAR_LIGHTS) != MCP2515::ERROR_OK)
+        printf("[mcp2515] Failed to set filter 5\n");
+
+    return RESULT_OK;
+}
+
 int mcp2515_init(bool listen_only) {
     static bool was_disconnected = false;
     static bool is_registered = false;
@@ -46,25 +70,7 @@ int mcp2515_init(bool listen_only) {
             printf("[mcp2515] Failed to set setNormalMode\n");
     }
 
-    // High priority buffer
-    if (mcp2515->setFilterMask(MCP2515::MASK0, false, 0x07ff) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter mask 0\n");
-    if (mcp2515->setFilter(MCP2515::RXF0, false, CAN_ID_SPEED_AND_BRAKE) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 0\n");
-    if (mcp2515->setFilter(MCP2515::RXF1, false, CAN_ID_RPM) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 1\n");
-
-    // Low priority buffer (which is also used as rollover)
-    if (mcp2515->setFilterMask(MCP2515::MASK1, false, 0x07ff) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter mask 1\n");
-    if (mcp2515->setFilter(MCP2515::RXF2, false, CAN_ID_IGNITION) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 2\n");
-    if (mcp2515->setFilter(MCP2515::RXF3, false, CAN_ID_DOOR_LOCKS) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 3\n");
-    if (mcp2515->setFilter(MCP2515::RXF4, false, CAN_ID_ODOMETER) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 4\n");
-    if (mcp2515->setFilter(MCP2515::RXF5, false, CAN_ID_GEAR_LIGHTS) != MCP2515::ERROR_OK)
-        printf("[mcp2515] Failed to set filter 5\n");
+    mcp2515_apply_default_filters();
 
     if (listen_only) {
         if (mcp2515->setListenOnlyMode() != MCP2515::ERROR_OK)
@@ -124,6 +130,36 @@ int mcp2515_send_message(const CanMessage *message) {
     memcpy(frame.data, message->data, message->length);
 
     if (mcp2515->sendMessage(&frame) != MCP2515::ERROR_OK) {
+        return RESULT_FAILED;
+    }
+    return RESULT_OK;
+}
+
+int mcp2515_set_diag_filter(uint32_t rx_id) {
+    if (!mcp2515) return RESULT_FAILED;
+
+    if (rx_id != 0) {
+        if (mcp2515->setFilterMask(MCP2515::MASK0, false, 0x07ff) != MCP2515::ERROR_OK)
+            return RESULT_FAILED;
+        if (mcp2515->setFilterMask(MCP2515::MASK1, false, 0x07ff) != MCP2515::ERROR_OK)
+            return RESULT_FAILED;
+        const MCP2515::RXF filters[] = {
+            MCP2515::RXF0, MCP2515::RXF1, MCP2515::RXF2,
+            MCP2515::RXF3, MCP2515::RXF4, MCP2515::RXF5
+        };
+        for (int i = 0; i < 6; i++) {
+            if (mcp2515->setFilter(filters[i], false, rx_id) != MCP2515::ERROR_OK) {
+                return RESULT_FAILED;
+            }
+        }
+    } else {
+        mcp2515_apply_default_filters();
+    }
+
+    mcp2515->clearRXnOVRFlags();
+    mcp2515->clearInterrupts();
+
+    if (mcp2515->setNormalMode() != MCP2515::ERROR_OK) {
         return RESULT_FAILED;
     }
     return RESULT_OK;
