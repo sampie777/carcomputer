@@ -9,7 +9,7 @@
 #include "../../utils.h"
 #include "../adc.h"
 #include "special_chars.h"
-#include "../../version.h"
+#include "build_info.h"
 #include "font.h"
 
 /**
@@ -551,7 +551,7 @@ void content_boot_screen(const State *state, SH1106Config *display) {
     offset_y = STATUS_BAR_HEIGHT + (display->height - STATUS_BAR_HEIGHT - 8) / 2 - 10;
     sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Booting...");
     offset_y += 11;
-    snprintf(buffer, sizeof buffer, "v%s", APP_VERSION);
+    snprintf(buffer, sizeof buffer, "%s", APP_BUILD_VERSION);
     sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 
     offset_y += 20;

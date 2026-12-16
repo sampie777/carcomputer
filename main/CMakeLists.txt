@@ -16,8 +16,10 @@ if (RUN_MY_TESTS)
     target_include_directories(tests PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/test/mocks/idf  # Assuming mocks/ is relative to the test CMakeLists.txt
             ${CMAKE_CURRENT_SOURCE_DIR}/test/mocks/carcomputer  # Assuming mocks/ is relative to the test CMakeLists.txt
+            ${CMAKE_CURRENT_BINARY_DIR}
             # Add other necessary include directories for your project
     )
+    add_dependencies(tests generate_build_info)
 
 else ()
     # Edit following two lines to set component requirements (see docs)
@@ -28,4 +30,18 @@ else ()
     set(COMPONENT_ADD_INCLUDEDIRS "")
 
     register_component()
+    target_include_directories(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    add_dependencies(${COMPONENT_LIB} generate_build_info)
 endif ()
+
+set(BUILD_INFO_HEADER "${CMAKE_CURRENT_BINARY_DIR}/build_info.h")
+if (NOT EXISTS "${BUILD_INFO_HEADER}")
+    file(WRITE "${BUILD_INFO_HEADER}" "#ifndef CARCOMPUTER_BUILD_INFO_H\n#define CARCOMPUTER_BUILD_INFO_H\n\n#define APP_BUILD_VERSION \"dev\"\n\n#endif //CARCOMPUTER_BUILD_INFO_H\n")
+endif ()
+
+add_custom_target(generate_build_info ALL
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/..
+        -DOUTPUT_FILE=${BUILD_INFO_HEADER}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/../cmake/generate_build_info.cmake
+)
