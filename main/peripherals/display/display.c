@@ -10,7 +10,7 @@
 #include "../../utils.h"
 #include "sh1106.h"
 #include "icons.h"
-#include "../../version.h"
+#include "build_info.h"
 #include "../../error_codes.h"
 #include "display_screens.h"
 #include "../../return_codes.h"
@@ -125,7 +125,7 @@ void show_statusbar(State *state, SH1106Config *display) {
     }
 
     if (state->display.current_screen == Screen_Menu) {
-        snprintf(buffer, sizeof(buffer), "v%s", APP_VERSION);
+        snprintf(buffer, sizeof(buffer), "%s", APP_BUILD_VERSION);
     }else if (state->speed_control.cruise_control.enabled) {
         snprintf(buffer, sizeof(buffer), "%3.0f/%.0f km/h", state->car.speed, state->speed_control.cruise_control.target_speed);
     } else {

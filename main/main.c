@@ -2,6 +2,7 @@
 #include "config.h"
 #include "state.h"
 #include "version.h"
+#include "build_info.h"
 #include "tasks/task_primary.h"
 #include "tasks/task_secondary.h"
 #include "connectivity/i2c.h"
@@ -11,7 +12,7 @@
 
 // Setting up the different tasks
 void app_main(void) {
-    printf("APP_VERSION %s\n", APP_VERSION);
+    printf("APP_VERSION %s (build %s)\n", APP_VERSION, APP_BUILD_VERSION);
 
     // Install the I2C drivers before any task starts using them (both the primary and secondary task use I2C)
     i2c_init();
