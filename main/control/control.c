@@ -198,7 +198,7 @@ void control_crash_detection(State *state) {
     char *number = strtok(numbers, ";");
     while (number != NULL) {
         printf("[LOG] control_crash_detection sending message\n");
-        gsm_send_sms(number, message);
+        gsm_send_sms(&state->gsm, number, message);
         number = strtok(NULL, ";");
     }
 #else
@@ -264,7 +264,6 @@ void control_run_diagnostics_activation(State *state) {
         if (state->car.is_ignition_on) return;
         if (state->car.speed > 0) return;
         if (state->car.rpm > 0) return;
-        if (!state->car.is_parking_brake_on) return;
         if (state->car.is_braking) return;
 
         state->diagnostics.status++;
@@ -403,8 +402,8 @@ void control_manage_car_lock(State *state) {
 
     if (state->car.is_locked) return;
     if (state->car.speed < 30) return;
-    // Dismiss alert after 3 km of driving
-    if (state->car.odometer_start > 0 && state->car.odometer - last_unlocked_odometer > 3) return;
+    // Dismiss alert after 30 km of driving
+    if (state->car.odometer_start > 0 && state->car.odometer - last_unlocked_odometer > 30) return;
 
     state->car.should_be_locked = true;
 }

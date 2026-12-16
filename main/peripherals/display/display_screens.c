@@ -399,7 +399,7 @@ void content_activate_diagnostics(const State *state, SH1106Config *display) {
     offset_y += 10;
     switch (state->diagnostics.status) {
         case DiagnosticsStep_IgnitionOff:
-            if (state->car.speed > 0 || !state->car.is_parking_brake_on) {
+            if (state->car.speed > 0) {
                 sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Park the car.");
             } else if (state->car.is_braking) {
                 sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Release the brakes.");
@@ -472,16 +472,18 @@ void content_about(const State *state, SH1106Config *display) {
     if (strlen(state->storage.filename) < display->width / FONT_SMALL) {
         sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, state->storage.filename);
     } else {
-        int max_string_length = min(sizeof buffer, display->width / FONT_SMALL + 1);
+        int max_string_length = min((int) sizeof(buffer) - 1, display->width / FONT_SMALL + 1);
 
-        strcpy(buffer, state->storage.filename);
+        strncpy(buffer, state->storage.filename, max_string_length);
         buffer[max_string_length] = '\0';
         sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 
         offset_y += 9;
-        strcpy(buffer, state->storage.filename + max_string_length);
-        buffer[max_string_length] = '\0';
-        sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+        if ((int) strlen(state->storage.filename) > max_string_length) {
+            strncpy(buffer, state->storage.filename + max_string_length, sizeof(buffer) - 1);
+            buffer[sizeof(buffer) - 1] = '\0';
+            sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+        }
     }
 
     offset_y += 10;

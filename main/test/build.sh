@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Run this script to build and run the tests in /main/test.c
+# Image outputs of these test will be in /test_output
 
 mkdir -p build
 cd build
