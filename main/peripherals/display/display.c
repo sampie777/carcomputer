@@ -162,6 +162,11 @@ void show_statusbar(State *state, SH1106Config *display) {
                          icon_steering_wheel, sizeof(icon_steering_wheel), icon_steering_wheel_width, FONT_WHITE);
     }
 
+    offset_right -= 3 + font_width;
+    if (state->error_log.has_unread) {
+        sh1106_draw_string(display, offset_right, 1, FONT_SMALL, FONT_WHITE, "!");
+    }
+
     sh1106_draw_horizontal_line(display, 0, STATUS_BAR_HEIGHT, display->width);
 }
 
@@ -295,6 +300,10 @@ void show_screen(State *state, SH1106Config *display) {
             switch (state->display.subscreen.about) {
                 case ScreenAbout_SD:
                     content_about(state, display);
+                    break;
+                case ScreenAbout_Errors:
+                    state->error_log.has_unread = false;
+                    content_about_errors(state, display);
                     break;
                 default:
                     break;

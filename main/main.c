@@ -9,6 +9,7 @@
 #include "tasks/task_data_logger.h"
 #include "tasks/task_a9g.h"
 #include "connectivity/i2c.h"
+#include "utils.h"
 
 #define PRIMARY_TASK_STACK_SIZE (32000)
 #define DISPLAY_TASK_STACK_SIZE (8000)
@@ -24,6 +25,7 @@ void app_main(void) {
     i2c_init();
 
     static State state = {0};
+    error_log_install_idf_hook(&state);
     state.boot.is_booting = true;
     state.power_off_count_down_sec = -1;
     state.speed_control.cruise_control.pidKp = CRUISE_CONTROL_PID_Kp;

@@ -8,6 +8,7 @@
 
 #include "test_display.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,6 +70,41 @@ void test_display_cruisecontrol() {
 
     video_render(1000 / STEP);
     video_display_update();
+}
+
+void test_display_error_log() {
+    State state = {0};
+    display_init();
+
+    // Test duplicate coalescing
+    error_log_add(&state, "CANbus timeout");
+    error_log_add(&state, "CANbus timeout");
+    assert(state.error_log.count == 1);
+    assert(state.error_log.has_unread == true);
+    assert(state.error_log.entries[0].count == 2);
+
+    // Test set_error logs into error_log
+    set_error(&state, ERROR_SPI_FAILED);
+    assert(state.error_log.count == 2);
+
+    // Test ring buffer wraparound
+    for (int i = 0; i < ERROR_LOG_MAX_ENTRIES + 3; i++) {
+        error_log_add(&state, "Err %d", i);
+    }
+    assert(state.error_log.count == ERROR_LOG_MAX_ENTRIES);
+
+    // Viewing ScreenAbout_Errors clears has_unread
+    state.display.current_screen = Screen_About;
+    state.display.subscreen.about = ScreenAbout_Errors;
+    display_update(&state);
+    assert(state.error_log.has_unread == false);
+
+    // BUTTON_DECREASE scrolls through entries, BUTTON_CONFIRM clears log
+    control_buttons_handle(&state, BUTTON_DECREASE);
+    assert(state.error_log.scroll_index == 1);
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.error_log.count == 0);
+    assert(state.error_log.scroll_index == 0);
 }
 
 void test_display_sms() {
@@ -362,4 +398,39 @@ void test_display_speed_pedal_control() {
 
     video_render(1000 / STEP);
     video_display_update();
+}
+
+void test_display_error_log() {
+    State state = {0};
+    display_init();
+
+    // Test duplicate coalescing
+    error_log_add(&state, "CANbus timeout");
+    error_log_add(&state, "CANbus timeout");
+    assert(state.error_log.count == 1);
+    assert(state.error_log.has_unread == true);
+    assert(state.error_log.entries[0].count == 2);
+
+    // Test set_error logs into error_log
+    set_error(&state, ERROR_SPI_FAILED);
+    assert(state.error_log.count == 2);
+
+    // Test ring buffer wraparound
+    for (int i = 0; i < ERROR_LOG_MAX_ENTRIES + 3; i++) {
+        error_log_add(&state, "Err %d", i);
+    }
+    assert(state.error_log.count == ERROR_LOG_MAX_ENTRIES);
+
+    // Viewing ScreenAbout_Errors clears has_unread
+    state.display.current_screen = Screen_About;
+    state.display.subscreen.about = ScreenAbout_Errors;
+    display_update(&state);
+    assert(state.error_log.has_unread == false);
+
+    // BUTTON_DECREASE scrolls through entries, BUTTON_CONFIRM clears log
+    control_buttons_handle(&state, BUTTON_DECREASE);
+    assert(state.error_log.scroll_index == 1);
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.error_log.count == 0);
+    assert(state.error_log.scroll_index == 0);
 }

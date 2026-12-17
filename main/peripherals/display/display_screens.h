@@ -19,6 +19,7 @@ void content_actions(const State *state, SH1106Config *display);
 void content_location_data(const State *state, SH1106Config *display);
 void content_activate_diagnostics(const State *state, SH1106Config *display);
 void content_about(const State *state, SH1106Config *display);
+void content_about_errors(const State *state, SH1106Config *display);
 void content_about_car(const State *state, SH1106Config *display);
 void content_boot_screen(const State *state, SH1106Config *display);
 void content_pid_config(const State *state, SH1106Config *display);

@@ -485,7 +485,7 @@ void mpu9250_init(State *state) {
 
     if (mpu9250_init_motion() != RESULT_OK
         || mpu9250_init_compass(&state->motion) != RESULT_OK) {
-        printf("[mpu9250] Failed to initialize motion\n");
+        error_log_add(state, "MPU9250 init failed");
         state->motion.connected = false;
         return;
     }

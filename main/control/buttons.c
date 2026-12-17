@@ -113,6 +113,11 @@ void control_buttons_handle(State *state, Button button) {
                 canbus_dtc_read_start(state);
                 break;
             }
+            if (state->display.current_screen == Screen_About
+                && state->display.subscreen.about == ScreenAbout_Errors) {
+                error_log_clear(state);
+                break;
+            }
             if (state->display.current_screen == Screen_PidConfig) {
                 if (state->display.subscreen.pid_config == SubScreenPidConfig_Select) {
                     if (state->display.pid_config.selected_type == PidConfigScreenOptionsType_SpeedLimiter) {
@@ -168,7 +173,13 @@ void control_buttons_handle(State *state, Button button) {
                 break;
             }
             if (state->display.current_screen == Screen_About) {
-                previous_option((int *) &state->display.subscreen.about, ScreenAbout_MAX_VALUE);
+                if (state->display.subscreen.about == ScreenAbout_Errors
+                    && state->error_log.scroll_index > 0) {
+                    state->error_log.scroll_index--;
+                } else {
+                    previous_option((int *) &state->display.subscreen.about, ScreenAbout_MAX_VALUE);
+                    state->error_log.scroll_index = 0;
+                }
                 break;
             }
             if (state->display.current_screen == Screen_PidConfig) {
@@ -230,7 +241,13 @@ void control_buttons_handle(State *state, Button button) {
                 break;
             }
             if (state->display.current_screen == Screen_About) {
-                next_option((int *) &state->display.subscreen.about, ScreenAbout_MAX_VALUE);
+                if (state->display.subscreen.about == ScreenAbout_Errors
+                    && state->error_log.scroll_index + 1 < state->error_log.count) {
+                    state->error_log.scroll_index++;
+                } else {
+                    next_option((int *) &state->display.subscreen.about, ScreenAbout_MAX_VALUE);
+                    state->error_log.scroll_index = 0;
+                }
                 break;
             }
             if (state->display.current_screen == Screen_PidConfig) {

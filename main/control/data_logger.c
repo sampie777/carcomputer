@@ -261,7 +261,7 @@ void data_logger_init(State *state) {
 
     if (sd_card_init() != RESULT_OK) {
         state->storage.is_connected = false;
-        printf("[DataLogger] Init failed\n");
+        error_log_add(state, "DataLogger SD init failed");
         return;
     }
     state->storage.is_connected = true;

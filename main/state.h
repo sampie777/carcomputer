@@ -40,6 +40,7 @@ typedef enum {
 
 typedef enum {
     ScreenAbout_SD,
+    ScreenAbout_Errors,
     ScreenAbout_MAX_VALUE,
 } SubScreenAbout;
 
@@ -399,10 +400,28 @@ typedef struct {
     int progress;
 } BootState;
 
+#define ERROR_LOG_MAX_ENTRIES 10
+#define ERROR_LOG_TEXT_MAX_LEN 42
+
+typedef struct {
+    uint32_t timestamp_sec;
+    uint16_t count;
+    char text[ERROR_LOG_TEXT_MAX_LEN];
+} ErrorLogEntry;
+
+typedef struct {
+    ErrorLogEntry entries[ERROR_LOG_MAX_ENTRIES];
+    uint8_t head;
+    uint8_t count;
+    uint8_t scroll_index;
+    bool has_unread;
+} ErrorLogState;
+
 typedef struct {
     int16_t power_off_count_down_sec;
     uint32_t logging_session_id;
     uint32_t errors;
+    ErrorLogState error_log;
     char *device_name;
     CarState car;
     SpeedControlState speed_control;

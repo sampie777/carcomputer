@@ -131,7 +131,7 @@ void control_mpu_power(State *state) {
     if (!state->boot.is_rebooting && (
             state->car.is_ignition_on ||
             is_engine_or_vehicle_active ||
-            state->diagnostics.status != DiagnosticsStep_Off || // Whether diagnostics is running
+            state->diagnostics.status != DiagnosticsStep_Off // Whether diagnostics is running
         )) {
         gpio_set_level(POWER_PIN, 1);
         ignition_off_time = 0;
@@ -289,7 +289,7 @@ void control_run_diagnostics_activation(State *state) {
         }
 
         if (state->car.is_ignition_on) {
-            printf("[Diagnostics] Ignition unexpectedly turned on\n");
+            error_log_add(state, "Diag: ignition unexpectedly on");
             state->diagnostics.status = DiagnosticsStep_IgnitionOff;
             return;
         }
@@ -313,13 +313,13 @@ void control_run_diagnostics_activation(State *state) {
 
     // Safety checks
     if (!state->car.is_ignition_on) {
-        printf("[Diagnostics] Ignition unexpectedly turned off\n");
+        error_log_add(state, "Diag: ignition unexpectedly off");
         state->diagnostics.status = DiagnosticsStep_IgnitionOff;
         return;
     }
 
     if (state->car.rpm > 0) {
-        printf("[Diagnostics] Engine unexpectedly turned on\n");
+        error_log_add(state, "Diag: engine unexpectedly on");
         state->diagnostics.status = DiagnosticsStep_IgnitionOff;
         return;
     }

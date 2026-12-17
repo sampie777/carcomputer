@@ -2,10 +2,15 @@
 // Created by samuel on 17-7-22.
 //
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <esp_timer.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#ifdef ESP_PLATFORM
+#include <esp_log.h>
+#endif
 #include "utils.h"
 #include "error_codes.h"
 
@@ -95,42 +100,163 @@ void string_escape(const char *input, char **destination) {
     (*destination)[input_size + escaped_size] = '\0';
 }
 
+#ifdef ESP_PLATFORM
+static portMUX_TYPE error_log_mux = portMUX_INITIALIZER_UNLOCKED;
+#endif
+static State *g_error_log_state = NULL;
+
+static const char *error_code_to_string(uint32_t error_code) {
+    switch (error_code) {
+        case ERROR_PEDAL_DISCONNECTED:
+            return "ERROR_PEDAL_DISCONNECTED";
+        case ERROR_SPI_FAILED:
+            return "ERROR_SPI_FAILED";
+        case ERROR_CRASH_NO_ICE:
+            return "ERROR_CRASH_NO_ICE";
+        case ERROR_GPS_TIMEOUT:
+            return "ERROR_GPS_TIMEOUT";
+        case ERROR_SMS_FAILED:
+            return "ERROR_SMS_FAILED";
+        case ERROR_SD_FULL:
+            return "ERROR_SD_FULL";
+        case ERROR_CRASH_DETECTED:
+            return "ERROR_CRASH_DETECTED";
+        case ERROR_CAR_DISCONNECTED:
+            return "ERROR_CAR_DISCONNECTED";
+        default:
+            return "unknown";
+    }
+}
+
+static void error_log_append(State *state, const char *msg) {
+    if (state == NULL || msg == NULL || msg[0] == '\0') return;
+
+    char clean[ERROR_LOG_TEXT_MAX_LEN];
+    size_t j = 0;
+    for (size_t i = 0; msg[i] != '\0' && j < ERROR_LOG_TEXT_MAX_LEN - 1; i++) {
+        char c = msg[i];
+        if (c == '\n' || c == '\r') continue;
+        clean[j++] = c;
+    }
+    clean[j] = '\0';
+    if (j == 0) return;
+
+    uint32_t now_sec = (uint32_t) (esp_timer_get_time_ms() / 1000);
+
+#ifdef ESP_PLATFORM
+    taskENTER_CRITICAL(&error_log_mux);
+#endif
+    ErrorLogState *log = &state->error_log;
+    if (log->count > 0) {
+        uint8_t last_idx = (log->head + ERROR_LOG_MAX_ENTRIES - 1) % ERROR_LOG_MAX_ENTRIES;
+        ErrorLogEntry *last = &log->entries[last_idx];
+        if (strncmp(last->text, clean, ERROR_LOG_TEXT_MAX_LEN) == 0) {
+            if (last->count < UINT16_MAX) {
+                last->count++;
+            }
+            last->timestamp_sec = now_sec;
+            log->has_unread = true;
+#ifdef ESP_PLATFORM
+            taskEXIT_CRITICAL(&error_log_mux);
+#endif
+            return;
+        }
+    }
+
+    ErrorLogEntry *slot = &log->entries[log->head];
+    slot->timestamp_sec = now_sec;
+    slot->count = 1;
+    strncpy(slot->text, clean, ERROR_LOG_TEXT_MAX_LEN - 1);
+    slot->text[ERROR_LOG_TEXT_MAX_LEN - 1] = '\0';
+
+    log->head = (log->head + 1) % ERROR_LOG_MAX_ENTRIES;
+    if (log->count < ERROR_LOG_MAX_ENTRIES) {
+        log->count++;
+    }
+    log->has_unread = true;
+#ifdef ESP_PLATFORM
+    taskEXIT_CRITICAL(&error_log_mux);
+#endif
+}
+
+void error_log_add(State *state, const char *fmt, ...) {
+    if (state == NULL || fmt == NULL) return;
+    char buf[ERROR_LOG_TEXT_MAX_LEN];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+
+    printf("[Error] %s\n", buf);
+    error_log_append(state, buf);
+}
+
+void error_log_clear(State *state) {
+    if (state == NULL) return;
+#ifdef ESP_PLATFORM
+    taskENTER_CRITICAL(&error_log_mux);
+#endif
+    state->error_log.head = 0;
+    state->error_log.count = 0;
+    state->error_log.scroll_index = 0;
+    state->error_log.has_unread = false;
+#ifdef ESP_PLATFORM
+    taskEXIT_CRITICAL(&error_log_mux);
+#endif
+}
+
+#ifdef ESP_PLATFORM
+static int error_log_idf_vprintf(const char *fmt, va_list args) {
+    va_list copy;
+    va_copy(copy, args);
+    int ret = vprintf(fmt, args);
+
+    if (g_error_log_state != NULL) {
+        char buf[96];
+        vsnprintf(buf, sizeof(buf), fmt, copy);
+        const char *p = buf;
+        if (p[0] == '\033' && p[1] == '[') {
+            const char *m = strchr(p, 'm');
+            if (m != NULL) p = m + 1;
+        }
+        if (p[0] == 'E' && p[1] == ' ' && p[2] == '(') {
+            const char *paren = strchr(p, ')');
+            if (paren != NULL && paren[1] == ' ') {
+                p = paren + 2;
+            }
+            char clean[ERROR_LOG_TEXT_MAX_LEN];
+            size_t j = 0;
+            for (; *p != '\0' && j < sizeof(clean) - 1; p++) {
+                if (*p == '\033') break;
+                if (*p == '\n' || *p == '\r') continue;
+                clean[j++] = *p;
+            }
+            clean[j] = '\0';
+            error_log_append(g_error_log_state, clean);
+        }
+    }
+    va_end(copy);
+    return ret;
+}
+#endif
+
+void error_log_install_idf_hook(State *state) {
+    g_error_log_state = state;
+#ifdef ESP_PLATFORM
+    esp_log_set_vprintf(error_log_idf_vprintf);
+#endif
+}
+
 void set_error(State *state, uint32_t error_code) {
     static uint32_t previous_errors = 0;
-    __atomic_fetch_or(&state->errors, error_code, __ATOMIC_SEQ_CST);
+    uint32_t prev = __atomic_fetch_or(&state->errors, error_code, __ATOMIC_SEQ_CST);
+    if ((prev & error_code) != error_code) {
+        error_log_append(state, error_code_to_string(error_code));
+    }
 
     if (state->errors != previous_errors) {
         // Only print this once
-        printf("Set error code: ");
-        switch (error_code) {
-            case ERROR_PEDAL_DISCONNECTED:
-                printf("ERROR_PEDAL_DISCONNECTED");
-                break;
-            case ERROR_SPI_FAILED:
-                printf("ERROR_SPI_FAILED");
-                break;
-            case ERROR_CRASH_NO_ICE:
-                printf("ERROR_CRASH_NO_ICE");
-                break;
-            case ERROR_GPS_TIMEOUT:
-                printf("ERROR_GPS_TIMEOUT");
-                break;
-            case ERROR_SMS_FAILED:
-                printf("ERROR_SMS_FAILED");
-                break;
-            case ERROR_SD_FULL:
-                printf("ERROR_SD_FULL");
-                break;
-            case ERROR_CRASH_DETECTED:
-                printf("ERROR_CRASH_DETECTED");
-                break;
-            case ERROR_CAR_DISCONNECTED:
-                printf("ERROR_CAR_DISCONNECTED");
-                break;
-            default:
-                printf("unknown");
-        }
-        printf("\n");
+        printf("Set error code: %s\n", error_code_to_string(error_code));
         previous_errors = state->errors;
     }
 }

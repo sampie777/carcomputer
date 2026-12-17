@@ -200,7 +200,7 @@ void process_message(State *state, const char *message) {
         state->a9g.network_error_count++;
 
         if (state->a9g.network_error_count > 1) {
-            printf("[GSM] Restarting GSM network (error count: %u)\n", state->a9g.network_error_count);
+            error_log_add(state, "GSM net err (%u), resetting", state->a9g.network_error_count);
             // Resetting the whole chip seems like the only solution
             // Related: https://stackoverflow.com/questions/68612918/https-requests-on-a9g-via-at-commands-fail-after-7-requests-http-works-fine
             send_command(&state->a9g, A9GCommand_Reset_Software);

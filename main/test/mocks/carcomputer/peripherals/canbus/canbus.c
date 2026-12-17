@@ -4,12 +4,14 @@
 
 #include "canbus.h"
 #include <driver/gpio.h>
+#include "../../../../../utils.h"
 
 int canbus_send(const CanMessage *message) {
     return 0;
 }
 
 int canbus_send_lock_doors(const State *state, bool lock_doors) {
+    error_log_add(state, "CAN send locks");
     return 0;
 }
 

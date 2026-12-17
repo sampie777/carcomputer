@@ -467,18 +467,19 @@ void canbus_check_controller_connection(State *state) {
     state->car.is_controller_connected = (config3 >> 3) == 0x10; // Check certain bits we know will be constant
 
     if (!state->car.is_controller_connected) {
+        error_log_add(state, "CAN controller disconnected");
         canbus_init();
         return;
     }
 
     uint8_t eflg = mcp2515_get_error_flags();
     if (eflg & MCP2515_EFLG_TXBO) {
-        printf("[CAN] Controller bus-off (EFLG=0x%02x), reinitializing...\n", eflg);
+        error_log_add(state, "CAN bus-off (EFLG=0x%02x)", eflg);
         canbus_init();
         return;
     }
     if (eflg & (MCP2515_EFLG_RX0OVR | MCP2515_EFLG_RX1OVR)) {
-        printf("[CAN] RX buffer overflow (EFLG=0x%02x), clearing flags\n", eflg);
+        error_log_add(state, "CAN RX overflow (EFLG=0x%02x)", eflg);
         mcp2515_clear_rx_overflow();
     }
 }

@@ -564,6 +564,51 @@ void content_about(const State *state, SH1106Config *display) {
 
 }
 
+void content_about_errors(const State *state, SH1106Config *display) {
+    const ErrorLogState *log = &state->error_log;
+    char buffer[32];
+
+    if (log->count == 0) {
+        sh1106_draw_string_centered_x(display, STATUS_BAR_HEIGHT + 4, FONT_SMALL, FONT_WHITE, "Errors (0)");
+        sh1106_draw_string_centered_x(display, 30, FONT_SMALL, FONT_WHITE, "No errors logged");
+        return;
+    }
+
+    uint8_t idx = log->scroll_index;
+    if (idx >= log->count) {
+        idx = log->count - 1;
+    }
+
+    uint8_t ring_idx = (log->head + ERROR_LOG_MAX_ENTRIES - 1 - idx) % ERROR_LOG_MAX_ENTRIES;
+    const ErrorLogEntry *entry = &log->entries[ring_idx];
+
+    uint32_t mins = entry->timestamp_sec / 60;
+    uint32_t secs = entry->timestamp_sec % 60;
+    if (entry->count > 1) {
+        snprintf(buffer, sizeof(buffer), "%u/%u %02lu:%02lu x%u",
+                 idx + 1, log->count, (unsigned long) mins, (unsigned long) secs, entry->count);
+    } else {
+        snprintf(buffer, sizeof(buffer), "%u/%u %02lu:%02lu",
+                 idx + 1, log->count, (unsigned long) mins, (unsigned long) secs);
+    }
+    sh1106_draw_string(display, 0, STATUS_BAR_HEIGHT + 2, FONT_SMALL, FONT_WHITE, buffer);
+
+    const int chars_per_line = 21;
+    char line[22];
+    strncpy(line, entry->text, chars_per_line);
+    line[chars_per_line] = '\0';
+    sh1106_draw_string(display, 0, 23, FONT_SMALL, FONT_WHITE, line);
+
+    size_t len = strlen(entry->text);
+    if (len > chars_per_line) {
+        strncpy(line, entry->text + chars_per_line, chars_per_line);
+        line[chars_per_line] = '\0';
+        sh1106_draw_string(display, 0, 33, FONT_SMALL, FONT_WHITE, line);
+    }
+
+    sh1106_draw_string_centered_x(display, 54, FONT_SMALL, FONT_WHITE, "OK:clear");
+}
+
 void content_about_car(const State *state, SH1106Config *display) {
     int offset_x = 0;
     int offset_y = STATUS_BAR_HEIGHT + 5;
@@ -884,7 +929,7 @@ void content_dtc_read(const State *state, SH1106Config *display) {
 
     if (dtc->step == DtcReadStep_Failed) {
         sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "CAN filter failed");
-        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry  BACK:exit");
+        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry");
         return;
     }
 
@@ -906,5 +951,5 @@ void content_dtc_read(const State *state, SH1106Config *display) {
         }
     }
 
-    sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry  BACK:exit");
+    sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "OK:retry");
 }
