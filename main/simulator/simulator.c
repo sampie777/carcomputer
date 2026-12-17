@@ -44,8 +44,8 @@
 #define WINDOW_H (OLED_PIXEL_H + OLED_PADDING * 2 + HUD_HEIGHT)
 
 #define SIM_STEP_MS 10
-#define CAR_MASS_KG 1000.0
-#define ENGINE_FORCE_MAX_N 16500.0
+#define CAR_MASS_KG 1150.0
+#define ENGINE_FORCE_MAX_N 5200.0
 #define BRAKE_DECEL_MS2 7.5
 #define PARKING_BRAKE_DECEL_MS2 4.5
 #define ENGINE_BRAKE_DECEL_MS2 0.35
@@ -274,13 +274,14 @@ static void sim_step_physics(State *state, SimContext *sim, double dt_s) {
     bool drive_engaged = state->car.is_ignition_on && sim->current_gear != GearNeutral;
     double v_ms = state->car.speed / 3.6;
 
-    double aero_drag = 0.5 * 1.225 * 0.30 * 2.3 * v_ms * v_ms;
-    double rolling_drag = v_ms > 0.05 ? (0.015 * CAR_MASS_KG * 9.81) : 0.0;
+    double aero_drag = 0.5 * 1.225 * 0.34 * 2.3 * v_ms * v_ms;
+    double rolling_drag = v_ms > 0.05 ? (0.018 * CAR_MASS_KG * 9.81) : 0.0;
+    double drivetrain_drag = v_ms > 0.05 ? (1.2 * v_ms) : 0.0;
     double engine_force = drive_engaged ? (effective_pedal * ENGINE_FORCE_MAX_N) : 0.0;
 
-    // Slight gear torque scaling so higher gears accelerate more gently
+    // Gear torque scaling so higher gears accelerate more gently
     if (sim->current_gear >= Gear1 && sim->current_gear <= Gear5) {
-        static const double gear_torque_scale[6] = {0.0, 1.0, 0.72, 0.52, 0.38, 0.30};
+        static const double gear_torque_scale[6] = {0.0, 1.0, 0.72, 0.56, 0.48, 0.45};
         engine_force *= gear_torque_scale[sim->current_gear];
     } else if (sim->current_gear == GearReverse) {
         engine_force *= 0.8;
@@ -295,7 +296,7 @@ static void sim_step_physics(State *state, SimContext *sim, double dt_s) {
         }
     }
 
-    double accel_ms2 = (engine_force - aero_drag - rolling_drag - brake_force) / CAR_MASS_KG;
+    double accel_ms2 = (engine_force - aero_drag - rolling_drag - drivetrain_drag - brake_force) / CAR_MASS_KG;
     v_ms += accel_ms2 * dt_s;
     if (v_ms < 0.0) {
         v_ms = 0.0;
