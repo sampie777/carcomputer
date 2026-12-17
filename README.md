@@ -31,3 +31,10 @@ Commands to use:
 #### New files
 
 Remember to add newly created files to the `CMakeLists.txt` in `main/`.
+
+
+# Testing
+
+## Simulator
+
+Just run `./main/simulator/run.sh` to start the simulator. It will build and run the simulator in a new window. The keyboard can be used to control the simulator.

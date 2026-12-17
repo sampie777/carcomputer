@@ -1,4 +1,5 @@
 option(RUN_MY_TESTS "Build and run component tests" OFF)
+option(BUILD_SIMULATOR "Build interactive SDL2 car simulator" OFF)
 
 if (RUN_MY_TESTS)
     cmake_minimum_required(VERSION 3.16)
@@ -22,6 +23,64 @@ if (RUN_MY_TESTS)
             # Add other necessary include directories for your project
     )
     add_dependencies(tests generate_build_info)
+
+elseif (BUILD_SIMULATOR)
+    cmake_minimum_required(VERSION 3.16)
+    project(carcomputer_sim C)
+
+    set(CMAKE_C_STANDARD 11)
+    list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew" "/usr/local")
+
+    add_executable(carcomputer_sim
+            simulator/simulator.c
+            utils.c
+            math.c
+            control/cruise_control.c
+            control/control.c
+            control/buttons.c
+            control/speed_control.c
+            peripherals/buttons.c
+            peripherals/display/display.c
+            peripherals/display/display_screens.c
+            peripherals/display/sh1106.c
+            peripherals/display/screens/cruise_control.c
+            peripherals/gpsgsm/gpsgsm.c
+            peripherals/gpsgsm/utils.c
+            test/utils/common.c
+            test/utils/bmp.c
+            test/mocks/idf/esp_timer.c
+            test/mocks/idf/driver/gpio.c
+            test/mocks/idf/driver/uart.c
+            test/mocks/idf/freertos/task.c
+            test/mocks/carcomputer/peripherals/adc.c
+            test/mocks/carcomputer/peripherals/gas_pedal.c
+            test/mocks/carcomputer/peripherals/canbus/canbus.c
+            test/mocks/carcomputer/peripherals/mpu9250.c
+            test/mocks/carcomputer/peripherals/display/sh1106_i2c.c
+            test/mocks/carcomputer/peripherals/gpsgsm/a9g.c
+    )
+
+    target_include_directories(carcomputer_sim PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/mocks/idf
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/mocks/carcomputer
+            ${CMAKE_CURRENT_BINARY_DIR}
+    )
+
+    find_package(SDL2 QUIET)
+    if (SDL2_FOUND AND TARGET SDL2::SDL2)
+        target_link_libraries(carcomputer_sim PRIVATE SDL2::SDL2 m)
+        if (TARGET SDL2::SDL2main)
+            target_link_libraries(carcomputer_sim PRIVATE SDL2::SDL2main)
+        endif ()
+    else ()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SDL2 REQUIRED sdl2)
+        target_include_directories(carcomputer_sim PRIVATE ${SDL2_INCLUDE_DIRS})
+        target_link_directories(carcomputer_sim PRIVATE ${SDL2_LIBRARY_DIRS})
+        target_link_libraries(carcomputer_sim PRIVATE ${SDL2_LIBRARIES} m)
+    endif ()
+
+    add_dependencies(carcomputer_sim generate_build_info)
 
 else ()
     # Edit following two lines to set component requirements (see docs)
