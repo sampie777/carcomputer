@@ -57,18 +57,29 @@ void a9g_log_message(const char *message) {
 }
 
 void a9g_transmit(const char *data, uint8_t with_break) {
-    char *buffer = malloc(strlen(data) + 2);
-    sprintf(buffer, "%s\r", data);
+    if (data == NULL) return;
+    size_t len = strlen(data);
+    char buffer[MESSAGE_MAX_LENGTH];
 
-    if (with_break) {
-        uart_write_bytes_with_break(GPSGSM_UART_NUMBER, buffer, strlen(buffer), 50);
+    if (len + 1 < sizeof(buffer)) {
+        memcpy(buffer, data, len);
+        buffer[len] = '\r';
+        if (with_break) {
+            uart_write_bytes_with_break(GPSGSM_UART_NUMBER, buffer, len + 1, 50);
+        } else {
+            uart_write_bytes(GPSGSM_UART_NUMBER, buffer, len + 1);
+        }
     } else {
-        uart_write_bytes(GPSGSM_UART_NUMBER, buffer, strlen(buffer));
+        uart_write_bytes(GPSGSM_UART_NUMBER, data, len);
+        if (with_break) {
+            uart_write_bytes_with_break(GPSGSM_UART_NUMBER, "\r", 1, 50);
+        } else {
+            uart_write_bytes(GPSGSM_UART_NUMBER, "\r", 1);
+        }
     }
 
-    sprintf(buffer, ">%s", data);
+    snprintf(buffer, sizeof(buffer), ">%s", data);
     a9g_log_message(buffer);
-    free(buffer);
 }
 
 void a9g_reset(State *state) {
@@ -78,85 +89,73 @@ void a9g_reset(State *state) {
     a9g_state_reset(&state->a9g);
 }
 
+static void a9g_commit_line(A9GState *state, char *last_message, int *last_message_index) {
+    last_message[*last_message_index] = '\0';
+    char *line_ptr = last_message;
+    string_strip_char(&line_ptr, '\n');
+
+    if (strlen(last_message) > 0) {
+        if (strstr(last_message, A9G_INIT) != NULL) {
+            message_log_length = 0; // Start with a new log as all previous commands are reset
+            a9g_state_reset(state);
+        }
+        a9g_log_message(last_message);
+    }
+
+    *last_message_index = 0;
+    memset(last_message, 0, MESSAGE_MAX_LENGTH);
+}
+
 void a9g_receive(A9GState *state) {
-    static char *last_message = NULL;
+    static char last_message[MESSAGE_MAX_LENGTH] = {0};
     static int last_message_index = 0;
 
-    // Initialize static pointer
-    if (last_message == NULL) {
-        last_message = malloc(MESSAGE_MAX_LENGTH);
-        memset(last_message, 0, MESSAGE_MAX_LENGTH); // Clear buffer
-    }
-
-    // Check if UART has data available
     uart_event_t event;
-    if (!xQueueReceive(uart_queue, &event, 0)) return;
+    char data[A9G_UART_BUFFER_SIZE];
 
-    // Read data from UART
-    char *data = malloc(A9G_UART_BUFFER_SIZE + 1);
-    if (data == NULL) return;
-    switch (event.type) {
-        case UART_DATA:
-            memset(data, 0, A9G_UART_BUFFER_SIZE + 1); // Clear buffer
-            uart_read_bytes(GPSGSM_UART_NUMBER, data, event.size, portMAX_DELAY);
-            data[event.size] = '\0';
-            // printf("[uart] Received data: %s with length %d / %d\n", data, event.size, strlen(data));
-            break;
-        case UART_FIFO_OVF:
-        case UART_BUFFER_FULL:
-            uart_flush_input(GPSGSM_UART_NUMBER);
-            xQueueReset(uart_queue);
-            free(data);
-            return;
-        case UART_BREAK:
-            free(data);
-            return;
-        default:
-            printf("[uart] unhandled event: %d %s\n", event.type, uart_type_to_string(event.type));
-            free(data);
-            return;
-    }
+    // Drain all pending UART events to avoid dropping data between task ticks
+    while (xQueueReceive(uart_queue, &event, 0)) {
+        switch (event.type) {
+            case UART_DATA: {
+                size_t remaining = event.size;
+                while (remaining > 0) {
+                    size_t to_read = remaining > sizeof(data) ? sizeof(data) : remaining;
+                    int bytes_read = uart_read_bytes(GPSGSM_UART_NUMBER, data, to_read, pdMS_TO_TICKS(10));
+                    if (bytes_read <= 0) break;
+                    remaining -= (size_t) bytes_read;
 
-    // Process data
+                    for (int i = 0; i < bytes_read; i++) {
+                        if (data[i] == '\0') continue;
 
-    if (event.size > strlen(A9G_INIT) && strstr(data, A9G_INIT) != NULL) {
-        message_log_length = 0; // Start with a new log as all previous commands are reset
-        a9g_state_reset(state);
-    }
+                        if (data[i] == '\r') {
+                            a9g_commit_line(state, last_message, &last_message_index);
+                            continue;
+                        }
 
-    // Use event.size as the data may contain \0 characters
-    for (int i = 0; i < event.size; i++) {
-        if (data[i] == '\0') continue;
+                        if (last_message_index >= MESSAGE_MAX_LENGTH - 1) {
+                            printf("[GPS] Max message length reached\n");
+                            a9g_commit_line(state, last_message, &last_message_index);
+                        }
 
-        if (last_message_index >= MESSAGE_MAX_LENGTH) {
-            printf("[GPS] Max message length reached\n");
-            last_message[MESSAGE_MAX_LENGTH - 1] = '\0';
-
-            string_strip_char(&last_message, '\n');
-            a9g_log_message(last_message);
-
-            // Clear buffer
-            last_message_index = 0;
-            memset(last_message, 0, MESSAGE_MAX_LENGTH);
-            continue;
-        }
-
-        if (data[i] == '\r') {
-            string_strip_char(&last_message, '\n');
-            if (strlen(last_message) > 0) {
-                a9g_log_message(last_message);
+                        last_message[last_message_index++] = data[i];
+                    }
+                }
+                break;
             }
-
-            // Clear buffer
-            last_message_index = 0;
-            memset(last_message, 0, MESSAGE_MAX_LENGTH);
-            continue;
+            case UART_FIFO_OVF:
+            case UART_BUFFER_FULL:
+                uart_flush_input(GPSGSM_UART_NUMBER);
+                xQueueReset(uart_queue);
+                last_message_index = 0;
+                memset(last_message, 0, MESSAGE_MAX_LENGTH);
+                return;
+            case UART_BREAK:
+                break;
+            default:
+                printf("[uart] unhandled event: %d %s\n", event.type, uart_type_to_string(event.type));
+                break;
         }
-
-        last_message[last_message_index++] = data[i];
     }
-
-    free(data);
 }
 
 int message_logs_contains(const char *message, const bool exact_match) {
@@ -176,13 +175,11 @@ int message_logs_contains_exact(const char *message) {
 }
 
 int message_logs_contains_transmitted(const char *message) {
-    char *buffer = malloc(strlen(message) + 2);
-    sprintf(buffer, ">%s", message);
+    if (message == NULL) return -1;
+    char buffer[MESSAGE_MAX_LENGTH];
+    snprintf(buffer, sizeof(buffer), ">%s", message);
 
-    int result = message_logs_contains_exact(buffer);
-
-    free(buffer);
-    return result;
+    return message_logs_contains_exact(buffer);
 }
 
 bool a9g_check_if_init_done(A9GState *state) {
@@ -269,15 +266,13 @@ enum SimStatus a9g_check_if_has_sim() {
     int command_received_index = message_logs_contains("+CPIN:", false);
     if (command_received_index < 0) return SIM_UNKNOWN;
 
-    char *message = malloc(strlen(message_log[command_received_index]) + 1);
-    char *original_message = message; // Store the original pointer
-    strcpy(message, message_log[command_received_index]);
-    extract_string(&message, NULL, ":");
+    const char *colon = strchr(message_log[command_received_index], ':');
+    if (colon == NULL) return SIM_UNKNOWN;
 
-    bool has_sim = strcmp(message, "READY") == 0;
-    free(original_message); // Free the original pointer
+    const char *status = colon + 1;
+    while (*status == ' ') status++;
 
-    return has_sim ? SIM_PRESENT : SIM_NOT_PRESENT;
+    return strcmp(status, "READY") == 0 ? SIM_PRESENT : SIM_NOT_PRESENT;
 }
 
 bool a9g_check_if_network_attached(A9GState *state) {

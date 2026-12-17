@@ -5,7 +5,22 @@
 #include <string.h>
 #include <stdio.h>
 #include <driver/uart.h>
+#include <stdlib.h>
 #include "utils.h"
+
+static char *copy_to_scratch(const char *src, char *stack_buf, size_t stack_buf_size, char **heap_buf) {
+    *heap_buf = NULL;
+    if (src == NULL) return NULL;
+    size_t len = strlen(src);
+    if (len < stack_buf_size) {
+        memcpy(stack_buf, src, len + 1);
+        return stack_buf;
+    }
+    *heap_buf = malloc(len + 1);
+    if (*heap_buf == NULL) return NULL;
+    memcpy(*heap_buf, src, len + 1);
+    return *heap_buf;
+}
 
 void extract_uint16(char **source, uint16_t *destination, char *delimiter) {
     char *match = strsep(source, delimiter);
@@ -61,9 +76,10 @@ void extract_hex(char **source, unsigned int *destination, char *delimiter) {
 }
 
 void extract_GNGGA_message(const char *string, NmeaGNGGAMessage *message) {
-    char *search_string = malloc(strlen(string) + 1);
-    char *search_string_pointer = search_string;
-    strcpy(search_string, string);
+    char stack_buffer[512];
+    char *heap_buffer = NULL;
+    char *search_string = copy_to_scratch(string, stack_buffer, sizeof(stack_buffer), &heap_buffer);
+    if (search_string == NULL) return;
 
     extract_string(&search_string, NULL, ",");
     extract_double(&search_string, &message->timestamp, ",");
@@ -82,13 +98,14 @@ void extract_GNGGA_message(const char *string, NmeaGNGGAMessage *message) {
     extract_int(&search_string, &message->station_id, "*");
     extract_hex(&search_string, &message->checksum, "*");
 
-    free(search_string_pointer);
+    free(heap_buffer);
 }
 
 void extract_GNRMC_message(const char *string, NmeaGNRMCMessage *message) {
-    char *search_string = malloc(strlen(string) + 1);
-    char *search_string_pointer = search_string;
-    strcpy(search_string, string);
+    char stack_buffer[512];
+    char *heap_buffer = NULL;
+    char *search_string = copy_to_scratch(string, stack_buffer, sizeof(stack_buffer), &heap_buffer);
+    if (search_string == NULL) return;
 
     extract_string(&search_string, NULL, ",");
     extract_double(&search_string, &message->timestamp, ",");
@@ -105,7 +122,7 @@ void extract_GNRMC_message(const char *string, NmeaGNRMCMessage *message) {
     extract_char(&search_string, &message->mode, "*");
     extract_hex(&search_string, &message->checksum, "*");
 
-    free(search_string_pointer);
+    free(heap_buffer);
 }
 
 int nmea_calculate_checksum(const char *message) {
@@ -131,9 +148,10 @@ double nmea_coordinates_to_degrees(double coordinates, char direction) {
 }
 
 void extract_ctzv_message(const char *message, Time *time) {
-    char *search_string = malloc(strlen(message) + 1);
-    char *search_string_pointer = search_string;
-    strcpy(search_string, message);
+    char stack_buffer[512];
+    char *heap_buffer = NULL;
+    char *search_string = copy_to_scratch(message, stack_buffer, sizeof(stack_buffer), &heap_buffer);
+    if (search_string == NULL) return;
 
     extract_string(&search_string, NULL, ":");
     extract_uint16(&search_string, &(time->year), "/");
@@ -145,7 +163,7 @@ void extract_ctzv_message(const char *message, Time *time) {
     extract_uint8(&search_string, &(time->seconds), ",");
     extract_int8(&search_string, &(time->timezone), "\0");
 
-    free(search_string_pointer);
+    free(heap_buffer);
 }
 
 bool a9g_state_compare(A9GState *a, A9GState *b) {
