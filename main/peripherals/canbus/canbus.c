@@ -54,6 +54,66 @@ void handle_rpm_message(State *state, CanMessage *message) {
 
     state->car.rpm_raw = (uint16_t) (state->car.rpm_raw * 0.5 + 0.5 * (message->data[0] << 8 | message->data[1]));
     state->car.rpm = state->car.rpm_raw / CAN_RPM_CALIBRATION;
+    state->car.throttle_raw = message->data[3];
+    state->car.engine_load_raw = message->data[4];
+}
+
+void handle_engine_telemetry_message(State *state, const CanMessage *message) {
+    if (message->length != CAN_LENGTH_ENGINE_TELEMETRY) {
+        return;
+    }
+
+    state->car.coolant_temp = (double) message->data[0] - CAN_COOLANT_TEMP_OFFSET;
+
+    static bool fuel_counter_init = false;
+    static uint8_t last_fuel_counter = 0;
+    static int64_t last_fuel_time_ms = 0;
+    static uint32_t acc_ticks = 0;
+
+    int64_t now = esp_timer_get_time_ms();
+    uint8_t counter = message->data[1];
+
+    if (!fuel_counter_init) {
+        fuel_counter_init = true;
+        last_fuel_counter = counter;
+        last_fuel_time_ms = now;
+        return;
+    }
+
+    uint8_t delta = (uint8_t) (counter - last_fuel_counter);
+    last_fuel_counter = counter;
+    acc_ticks += delta;
+    state->car.fuel_used_liters += delta * CAN_FUEL_TICK_LITERS;
+
+    int64_t dt_ms = now - last_fuel_time_ms;
+    if (dt_ms < 1000) {
+        return;
+    }
+
+    double instant_lph = (acc_ticks * CAN_FUEL_TICK_LITERS) / ((double) dt_ms / 3600000.0);
+    state->car.fuel_rate_lph = state->car.fuel_rate_lph * 0.5 + instant_lph * 0.5;
+    state->car.fuel_consumption_l100km = state->car.speed >= 5.0
+                                             ? (state->car.fuel_rate_lph / state->car.speed) * 100.0
+                                             : 0.0;
+    acc_ticks = 0;
+    last_fuel_time_ms = now;
+}
+
+void handle_battery_status_message(State *state, const CanMessage *message) {
+    if (message->length != CAN_LENGTH_BATTERY_STATUS) {
+        return;
+    }
+
+    state->car.battery_voltage = message->data[2] / CAN_BATTERY_VOLTAGE_CALIBRATION;
+    state->car.is_ac_compressor_on = (message->data[1] >> CAN_BATTERY_AC_COMPRESSOR_BIT) & 1;
+}
+
+void handle_climate_message(State *state, const CanMessage *message) {
+    if (message->length != CAN_LENGTH_CLIMATE) {
+        return;
+    }
+
+    state->car.is_ac_on = (message->data[0] >> CAN_CLIMATE_AC_BIT) & 1;
 }
 
 void handle_ignition_message(State *state, CanMessage *message) {
@@ -86,6 +146,24 @@ void handle_odometer_message(State *state, CanMessage *message) {
     // The next bit is only set/available when the ignition is on. Otherwise, it will always be 0.
     if (state->car.is_ignition_on) {
         state->car.is_parking_brake_on = (message->data[0] >> CAN_ODOMETER_PARKING_BRAKE_BIT) & 1;
+    }
+
+    state->car.fuel_level_liters = message->data[7];
+}
+
+void handle_trip_info_message(State *state, const CanMessage *message) {
+    if (message->length != CAN_LENGTH_TRIP_INFO) {
+        return;
+    }
+
+    uint16_t raw_range = (uint16_t) ((message->data[6] << 8) | message->data[7]);
+    state->car.fuel_range_km = raw_range == 0xffff ? 0.0 : raw_range / CAN_FUEL_RANGE_CALIBRATION;
+
+    uint16_t raw_kmpl = (uint16_t) ((message->data[3] << 4) | (message->data[4] >> 4));
+    if (raw_kmpl > 0 && raw_kmpl < 0x0fff) {
+        state->car.fuel_avg_l100km = 100.0 / (raw_kmpl / CAN_FUEL_AVG_KMPL_CALIBRATION);
+    } else {
+        state->car.fuel_avg_l100km = 0.0;
     }
 }
 
@@ -146,46 +224,19 @@ static void dtc_format_code(uint8_t hi, uint8_t lo, char out[6]) {
              lo & 0x0F);
 }
 
-static void dtc_add_entry(DtcReadState *dtc, char source, uint8_t hi, uint8_t lo, const char *suffix) {
+static void dtc_add_entry(DtcReadState *dtc, uint8_t hi, uint8_t lo) {
     if (hi == 0x00 && lo == 0x00) return;
 
     char code[6];
     dtc_format_code(hi, lo, code);
-    printf("[DTC] Found %c:%s%s (raw %02x%02x)\n", source, code, suffix, hi, lo);
+    printf("[DTC] Found %s (raw %02x%02x)\n", code, hi, lo);
 
-    if (source == 'E') dtc->ecm_count++;
-    else dtc->bcm_count++;
-
+    dtc->bcm_count++;
     if (dtc->entry_count >= DTC_MAX_ENTRIES) return;
     snprintf(dtc->entries[dtc->entry_count].label,
              sizeof(dtc->entries[dtc->entry_count].label),
-             "%c:%s%s", source, code, suffix);
+             "%s", code);
     dtc->entry_count++;
-}
-
-static void dtc_start_bcm_phase(State *state) {
-    dtc_isotp_reset();
-    if (mcp2515_set_diag_filter(CAN_ID_BCM_DIAG_RES) != RESULT_OK) {
-        dtc_finish(state, DtcReadStep_Failed);
-        return;
-    }
-    state->dtc_read.step = DtcReadStep_BcmWaitReady;
-    state->dtc_read.step_start_time = esp_timer_get_time_ms();
-}
-
-static void dtc_decode_obd_payload(DtcReadState *dtc, const uint8_t *buf, uint16_t len, bool is_pending) {
-    if (len < 2) return;
-    uint16_t offset = 2;
-    uint16_t count = buf[1];
-    // Handle both ISO 15765-4 (SID + count + pairs) and count-less (SID + pairs) formats
-    if (len >= 3 && (2 + count * 2) != len && ((len - 1) % 2) == 0) {
-        offset = 1;
-        count = (len - 1) / 2;
-    }
-    const char *suffix = is_pending ? "(P)" : "";
-    for (uint16_t i = 0; i < count && (offset + i * 2 + 1) < len; i++) {
-        dtc_add_entry(dtc, 'E', buf[offset + i * 2], buf[offset + i * 2 + 1], suffix);
-    }
 }
 
 static void dtc_decode_bcm_payload(DtcReadState *dtc, const uint8_t *buf, uint16_t len) {
@@ -196,35 +247,13 @@ static void dtc_decode_bcm_payload(DtcReadState *dtc, const uint8_t *buf, uint16
         uint8_t lo = buf[2 + i * 3 + 1];
         uint8_t status = buf[2 + i * 3 + 2];
         printf("[DTC] BCM status byte for %02x%02x: 0x%02x\n", hi, lo, status);
-        dtc_add_entry(dtc, 'B', hi, lo, "");
+        dtc_add_entry(dtc, hi, lo);
     }
 }
 
 static void dtc_handle_complete_payload(State *state, const uint8_t *buf, uint16_t len) {
     DtcReadState *dtc = &state->dtc_read;
     if (len == 0) return;
-
-    if (dtc->step == DtcReadStep_EcmStored) {
-        dtc->ecm_responded = true;
-        if (buf[0] == 0x43) {
-            dtc_decode_obd_payload(dtc, buf, len, false);
-        }
-        dtc_isotp_reset();
-        const uint8_t mode07[CAN_LENGTH_BCM_DIAG] = {0x01, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-        dtc_send_frame(CAN_ID_OBD_REQ, mode07);
-        dtc->step = DtcReadStep_EcmPending;
-        dtc->step_start_time = esp_timer_get_time_ms();
-        return;
-    }
-
-    if (dtc->step == DtcReadStep_EcmPending) {
-        dtc->ecm_responded = true;
-        if (buf[0] == 0x47) {
-            dtc_decode_obd_payload(dtc, buf, len, true);
-        }
-        dtc_start_bcm_phase(state);
-        return;
-    }
 
     if (dtc->step == DtcReadStep_BcmSession) {
         if (buf[0] != 0x50) {
@@ -250,12 +279,12 @@ static void dtc_handle_complete_payload(State *state, const uint8_t *buf, uint16
         dtc_isotp_reset();
         const uint8_t read17_ff[CAN_LENGTH_BCM_DIAG] = {0x03, 0x17, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
         dtc_send_frame(CAN_ID_BCM_DIAG_REQ, read17_ff);
-        dtc->step = DtcReadStep_BcmRead18;
+        dtc->step = DtcReadStep_BcmRead17Alt;
         dtc->step_start_time = esp_timer_get_time_ms();
         return;
     }
 
-    if (dtc->step == DtcReadStep_BcmRead18) {
+    if (dtc->step == DtcReadStep_BcmRead17Alt) {
         if (buf[0] == 0x57) {
             dtc_decode_bcm_payload(dtc, buf, len);
         }
@@ -265,11 +294,9 @@ static void dtc_handle_complete_payload(State *state, const uint8_t *buf, uint16
 
 static void handle_dtc_response(State *state, const CanMessage *message) {
     DtcReadState *dtc = &state->dtc_read;
-    if (dtc->step != DtcReadStep_EcmStored
-        && dtc->step != DtcReadStep_EcmPending
-        && dtc->step != DtcReadStep_BcmSession
+    if (dtc->step != DtcReadStep_BcmSession
         && dtc->step != DtcReadStep_BcmRead17
-        && dtc->step != DtcReadStep_BcmRead18) {
+        && dtc->step != DtcReadStep_BcmRead17Alt) {
         return;
     }
 
@@ -295,9 +322,8 @@ static void handle_dtc_response(State *state, const CanMessage *message) {
         memcpy(dtc_isotp_buf, &message->data[2], copy_len);
         dtc_isotp_received = copy_len;
 
-        unsigned long fc_id = (message->id == CAN_ID_OBD_RES) ? CAN_ID_OBD_REQ : CAN_ID_BCM_DIAG_REQ;
         const uint8_t fc[CAN_LENGTH_BCM_DIAG] = {0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-        dtc_send_frame(fc_id, fc);
+        dtc_send_frame(CAN_ID_BCM_DIAG_REQ, fc);
         dtc->step_start_time = esp_timer_get_time_ms();
         return;
     }
@@ -327,16 +353,6 @@ static void dtc_read_step(State *state) {
 
     int64_t elapsed = esp_timer_get_time_ms() - dtc->step_start_time;
 
-    if (dtc->step == DtcReadStep_EcmWaitReady) {
-        if (elapsed < DTC_SETTLE_MS) return;
-        dtc_isotp_reset();
-        const uint8_t mode03[CAN_LENGTH_BCM_DIAG] = {0x01, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-        dtc_send_frame(CAN_ID_OBD_REQ, mode03);
-        dtc->step = DtcReadStep_EcmStored;
-        dtc->step_start_time = esp_timer_get_time_ms();
-        return;
-    }
-
     if (dtc->step == DtcReadStep_BcmWaitReady) {
         if (elapsed < DTC_SETTLE_MS) return;
         dtc_isotp_reset();
@@ -349,17 +365,11 @@ static void dtc_read_step(State *state) {
 
     if (elapsed < DTC_TIMEOUT_MS) return;
 
-    if (dtc->step == DtcReadStep_EcmStored || dtc->step == DtcReadStep_EcmPending) {
-        printf("[DTC] ECM timeout on step %d\n", dtc->step);
-        dtc_start_bcm_phase(state);
-        return;
-    }
-
     if (dtc->step == DtcReadStep_BcmRead17) {
         dtc_isotp_reset();
         const uint8_t read17_ff[CAN_LENGTH_BCM_DIAG] = {0x03, 0x17, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
         dtc_send_frame(CAN_ID_BCM_DIAG_REQ, read17_ff);
-        dtc->step = DtcReadStep_BcmRead18;
+        dtc->step = DtcReadStep_BcmRead17Alt;
         dtc->step_start_time = esp_timer_get_time_ms();
         return;
     }
@@ -394,13 +404,24 @@ void handle_message(State *state, CanMessage *message) {
         case CAN_ID_ODOMETER:
             handle_odometer_message(state, message);
             break;
+        case CAN_ID_TRIP_INFO:
+            handle_trip_info_message(state, message);
+            break;
         case CAN_ID_DOOR_LOCKS:
             handle_door_lock_message(state, message);
+            break;
+        case CAN_ID_CLIMATE:
+            handle_climate_message(state, message);
             break;
         case CAN_ID_GEAR_LIGHTS:
             handle_gear_and_lights_message(state, message);
             break;
-        case CAN_ID_OBD_RES:
+        case CAN_ID_ENGINE_TELEMETRY:
+            handle_engine_telemetry_message(state, message);
+            break;
+        case CAN_ID_BATTERY_STATUS:
+            handle_battery_status_message(state, message);
+            break;
         case CAN_ID_BCM_DIAG_RES:
             handle_dtc_response(state, message);
             break;
@@ -410,78 +431,16 @@ void handle_message(State *state, CanMessage *message) {
     state->car.last_can_message_time = esp_timer_get_time_ms();
 }
 
-// TEMP CAN sniffer: log engine/telemetry IDs at most every 500 ms when payload changes
-static void sniff_engine_telemetry(const CanMessage *message) {
-    switch (message->id) {
-        case 0x181:
-        case 0x1f9:
-        case 0x2de:
-        case 0x35d:
-        case 0x500:
-        case 0x511:
-        case 0x551:
-        case 0x625:
-            break;
-        default:
-            return;
-    }
-
-    typedef struct {
-        unsigned long id;
-        uint8_t length;
-        uint8_t data[8];
-        int64_t last_print_ms;
-    } SniffEntry;
-
-    static SniffEntry entries[16];
-    static int entry_count = 0;
-
-    int64_t now = esp_timer_get_time_ms();
-    SniffEntry *entry = NULL;
-    for (int i = 0; i < entry_count; i++) {
-        if (entries[i].id == message->id) {
-            entry = &entries[i];
-            break;
-        }
-    }
-
-    bool changed = false;
-    if (!entry) {
-        if (entry_count >= 16) return;
-        entry = &entries[entry_count++];
-        entry->id = message->id;
-        entry->last_print_ms = 0;
-        changed = true;
-    } else if (entry->length != message->length || memcmp(entry->data, message->data, message->length) != 0) {
-        changed = true;
-    }
-
-    if (!changed || (entry->last_print_ms != 0 && now - entry->last_print_ms < 500)) {
-        return;
-    }
-
-    entry->length = message->length;
-    memcpy(entry->data, message->data, message->length);
-    entry->last_print_ms = now;
-
-    printf("[CAN eng] 0x%03lx [%u]: ", message->id, message->length);
-    for (int i = 0; i < message->length; i++) {
-        printf("%02x ", message->data[i]);
-    }
-    printf("\n");
-}
-
 void canbus_check_messages(State *state) {
-    for (int i = 0; i < 32 && message_available(); i++) {
+    for (int i = 0; i < 10 && message_available(); i++) {
         CanMessage message = {};
         int result = read_message(&message);
         if (result == RESULT_EMPTY) break;
         if (result != RESULT_OK) continue;
 
-        sniff_engine_telemetry(&message);
         handle_message(state, &message);
 
-        if (i >= 31) printf("Too much CAN messages to handle.\n");
+        if (i >= 9) printf("Too much CAN messages to handle.\n");
     }
     dtc_read_step(state);
 }
@@ -647,11 +606,11 @@ int canbus_send_seatbelt_message(const State *state, bool set_seatbelt_on) {
 void canbus_dtc_read_start(State *state) {
     memset(&state->dtc_read, 0, sizeof(state->dtc_read));
     dtc_isotp_reset();
-    if (mcp2515_set_diag_filter(CAN_ID_OBD_RES) != RESULT_OK) {
+    if (mcp2515_set_diag_filter(CAN_ID_BCM_DIAG_RES) != RESULT_OK) {
         state->dtc_read.step = DtcReadStep_Failed;
         return;
     }
-    state->dtc_read.step = DtcReadStep_EcmWaitReady;
+    state->dtc_read.step = DtcReadStep_BcmWaitReady;
     state->dtc_read.step_start_time = esp_timer_get_time_ms();
 }
 

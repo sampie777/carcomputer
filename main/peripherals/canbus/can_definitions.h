@@ -21,6 +21,12 @@
 #define CAN_LENGTH_IGNITION 8
 #define CAN_IGNITION_DRIVERS_SEATBELT_BIT 1
 
+/* Trip computer (range & average fuel economy) message */
+#define CAN_ID_TRIP_INFO 734
+#define CAN_LENGTH_TRIP_INFO 8
+#define CAN_FUEL_RANGE_CALIBRATION 10.0
+#define CAN_FUEL_AVG_KMPL_CALIBRATION 10.0
+
 /* Speed & brake message */
 #define CAN_ID_SPEED_AND_BRAKE 852
 #define CAN_LENGTH_SPEED_AND_BRAKE 8
@@ -40,6 +46,17 @@
 #define CAN_DOOR_LOCKS_DRIVER_DOOR_STATUS_BIT 0
 #define CAN_DOOR_LOCKS_OTHER_DOORS_STATUS_BIT 1
 
+/* Climate / BCM status message */
+#define CAN_ID_CLIMATE 861
+#define CAN_LENGTH_CLIMATE 8
+#define CAN_CLIMATE_AC_BIT 0
+
+/* Engine telemetry (coolant temp & fuel counter) message */
+#define CAN_ID_ENGINE_TELEMETRY 1361
+#define CAN_LENGTH_ENGINE_TELEMETRY 7
+#define CAN_COOLANT_TEMP_OFFSET 40
+#define CAN_FUEL_TICK_LITERS 0.00008
+
 /* Odometer message */
 #define CAN_ID_ODOMETER 1477
 #define CAN_LENGTH_ODOMETER 8
@@ -52,14 +69,16 @@
 #define CAN_GEAR_LIGHTS_REVERSE_BIT 4
 #define CAN_GEAR_LIGHTS_IS_LOCKED_BIT 4
 
+/* Battery / IPDM status message */
+#define CAN_ID_BATTERY_STATUS 1573
+#define CAN_LENGTH_BATTERY_STATUS 6
+#define CAN_BATTERY_VOLTAGE_CALIBRATION 16.0
+#define CAN_BATTERY_AC_COMPRESSOR_BIT 7
+
 /* BCM diagnostics (KWP2000 over CAN, Service 0x30 OutputControl) */
 #define CAN_ID_BCM_DIAG_REQ 0x745
 #define CAN_ID_BCM_DIAG_RES 0x765
 #define CAN_LENGTH_BCM_DIAG 8
-
-/* OBD-II / ECM diagnostics */
-#define CAN_ID_OBD_REQ 0x7E0
-#define CAN_ID_OBD_RES 0x7E8
 #define CAN_BCM_DIAG_CTRL_PERMANENT 0x00
 #define CAN_BCM_DIAG_CTRL_TEMPORARY 0x20
 #define CAN_BCM_DIAG_LID_LOCK_ALL_DOORS 0x01

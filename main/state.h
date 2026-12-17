@@ -31,6 +31,8 @@ typedef enum {
     ScreenSensors_SensorsMotionValues = 0,
     ScreenSensors_SensorsMotionGraphical,
     ScreenSensors_SensorsInputs,
+    ScreenSensors_Engine,
+    ScreenSensors_Fuel,
     ScreenSensors_GPS,
     ScreenSensors_MAX_VALUE,
 } SubScreenSensors;
@@ -201,6 +203,16 @@ typedef struct {
     double rpm;          // Absolute value in rpm
     uint16_t rpm_raw;
     double steering_angle; // Degrees
+    double coolant_temp;   // Degrees Celsius
+    double battery_voltage; // Volts
+    double fuel_rate_lph;  // Liters per hour
+    double fuel_consumption_l100km; // Liters per 100 km
+    double fuel_used_liters; // Cumulative trip fuel in liters
+    double fuel_level_liters; // Remaining fuel in liters (0x5c5 byte 7)
+    double fuel_range_km;  // Estimated range in km (0x2de bytes 6-7)
+    double fuel_avg_l100km; // Cluster average consumption in L/100 km (0x2de bytes 3-4)
+    uint8_t throttle_raw;  // Raw throttle demand from 0x181 byte 3
+    uint8_t engine_load_raw; // Raw engine load from 0x181 byte 4
     int64_t last_can_message_time;
     uint32_t odometer_start;
     uint32_t odometer;
@@ -224,6 +236,8 @@ typedef struct {
     bool is_drivers_door_locked: 1;
     bool is_other_doors_locked: 1;
     bool is_blower_on: 1;
+    bool is_ac_on: 1;
+    bool is_ac_compressor_on: 1;
     bool is_locked: 1;
     bool is_parking_brake_on: 1;
     bool is_seatbelt_on: 1;
@@ -352,13 +366,10 @@ typedef struct {
 
 typedef enum {
     DtcReadStep_Idle = 0,
-    DtcReadStep_EcmWaitReady,
-    DtcReadStep_EcmStored,
-    DtcReadStep_EcmPending,
     DtcReadStep_BcmWaitReady,
     DtcReadStep_BcmSession,
     DtcReadStep_BcmRead17,
-    DtcReadStep_BcmRead18,
+    DtcReadStep_BcmRead17Alt,
     DtcReadStep_Done,
     DtcReadStep_Failed,
 } DtcReadStep;
@@ -370,9 +381,7 @@ typedef struct {
 typedef struct {
     DtcReadStep step;
     int64_t step_start_time;
-    bool ecm_responded;
     bool bcm_responded;
-    uint8_t ecm_count;
     uint8_t bcm_count;
     DtcEntry entries[DTC_MAX_ENTRIES];
     uint8_t entry_count;

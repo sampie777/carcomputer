@@ -262,6 +262,12 @@ void show_screen(State *state, SH1106Config *display) {
                 case ScreenSensors_SensorsInputs:
                     content_sensors_input(state, display);
                     break;
+                case ScreenSensors_Engine:
+                    content_sensors_engine(state, display);
+                    break;
+                case ScreenSensors_Fuel:
+                    content_sensors_fuel(state, display);
+                    break;
                 case ScreenSensors_GPS:
                     content_location_data(state, display);
                     break;

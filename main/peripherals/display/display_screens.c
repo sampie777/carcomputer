@@ -271,6 +271,61 @@ void content_sensors_input(const State *state, SH1106Config *display) {
     sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 }
 
+void content_sensors_engine(const State *state, SH1106Config *display) {
+    int offset_x = 2;
+    int offset_y = STATUS_BAR_HEIGHT + 5;
+    char buffer[64];
+
+    snprintf(buffer, sizeof buffer, "Cool:%3.0f%cC  %4.1fV",
+             state->car.coolant_temp, SPECIAL_CHAR_DEGREES, state->car.battery_voltage);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Thr:%3u  Load:%3u",
+             state->car.throttle_raw, state->car.engine_load_raw);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Blower: %s", state->car.is_blower_on ? "ON" : "OFF");
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "AC:%-3s  Comp:%-3s",
+             state->car.is_ac_on ? "ON" : "OFF",
+             state->car.is_ac_compressor_on ? "ON" : "OFF");
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+}
+
+void content_sensors_fuel(const State *state, SH1106Config *display) {
+    int offset_x = 2;
+    int offset_y = STATUS_BAR_HEIGHT + 5;
+    char buffer[64];
+
+    snprintf(buffer, sizeof buffer, "Tank:%2.0fL  Rng:%3.0fkm",
+             state->car.fuel_level_liters, state->car.fuel_range_km);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Fuel: %4.2f L/h", state->car.fuel_rate_lph);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    if (state->car.speed >= 5.0) {
+        snprintf(buffer, sizeof buffer, "Cons: %4.1f L/100km", state->car.fuel_consumption_l100km);
+    } else {
+        snprintf(buffer, sizeof buffer, "Cons:  --.- L/100km");
+    }
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Avg:  %4.1f L/100km", state->car.fuel_avg_l100km);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 10;
+    snprintf(buffer, sizeof buffer, "Used: %4.2f L", state->car.fuel_used_liters);
+    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+}
+
 char *content_actions_get_option_text(ActionsScreenOptions option_index) {
     switch (option_index) {
         case ScreenActionsOptions_LockDoors:
@@ -841,18 +896,10 @@ void content_dtc_read(const State *state, SH1106Config *display) {
     const DtcReadState *dtc = &state->dtc_read;
     char buffer[32];
 
-    if (dtc->step == DtcReadStep_EcmWaitReady
-        || dtc->step == DtcReadStep_EcmStored
-        || dtc->step == DtcReadStep_EcmPending) {
-        sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "Reading ECM...");
-        sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "BACK:cancel");
-        return;
-    }
-
     if (dtc->step == DtcReadStep_BcmWaitReady
         || dtc->step == DtcReadStep_BcmSession
         || dtc->step == DtcReadStep_BcmRead17
-        || dtc->step == DtcReadStep_BcmRead18) {
+        || dtc->step == DtcReadStep_BcmRead17Alt) {
         sh1106_draw_string_centered_x(display, 26, FONT_SMALL, FONT_WHITE, "Reading BCM...");
         sh1106_draw_string_centered_x(display, 52, FONT_SMALL, FONT_WHITE, "BACK:cancel");
         return;
@@ -864,14 +911,11 @@ void content_dtc_read(const State *state, SH1106Config *display) {
         return;
     }
 
-    char ecm_str[4];
-    char bcm_str[4];
-    if (dtc->ecm_responded) snprintf(ecm_str, sizeof ecm_str, "%u", dtc->ecm_count);
-    else snprintf(ecm_str, sizeof ecm_str, "--");
-    if (dtc->bcm_responded) snprintf(bcm_str, sizeof bcm_str, "%u", dtc->bcm_count);
-    else snprintf(bcm_str, sizeof bcm_str, "--");
-
-    snprintf(buffer, sizeof buffer, "ECM:%s  BCM:%s", ecm_str, bcm_str);
+    if (dtc->bcm_responded) {
+        snprintf(buffer, sizeof buffer, "BCM DTCs: %u", dtc->bcm_count);
+    } else {
+        snprintf(buffer, sizeof buffer, "BCM: no reply");
+    }
     sh1106_draw_string_centered_x(display, STATUS_BAR_HEIGHT + 5, FONT_SMALL, FONT_WHITE, buffer);
 
     if (dtc->entry_count == 0) {

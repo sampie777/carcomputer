@@ -15,24 +15,24 @@
 static MCP2515 *mcp2515;
 
 static int mcp2515_apply_default_filters() {
-    // TEMP CAN sniffer: accept all standard IDs
-    if (mcp2515->setFilterMask(MCP2515::MASK0, false, 0x0000) != MCP2515::ERROR_OK)
+    // High priority buffer (MASK0=0x07f2 so RXF0 matches 0x354, 0x358, and 0x35d)
+    if (mcp2515->setFilterMask(MCP2515::MASK0, false, 0x07f2) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter mask 0\n");
-    if (mcp2515->setFilter(MCP2515::RXF0, false, 0x0000) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF0, false, CAN_ID_SPEED_AND_BRAKE & 0x07f2) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 0\n");
-    if (mcp2515->setFilter(MCP2515::RXF1, false, 0x0000) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF1, false, CAN_ID_RPM & 0x07f2) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 1\n");
 
-    // Low priority buffer (which is also used as rollover)
-    if (mcp2515->setFilterMask(MCP2515::MASK1, false, 0x0000) != MCP2515::ERROR_OK)
+    // Low priority buffer (MASK1=0x0701 groups: 0x0c2, 0x280+0x2de, 0x551+0x5c5, 0x60d+0x625)
+    if (mcp2515->setFilterMask(MCP2515::MASK1, false, 0x0701) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter mask 1\n");
-    if (mcp2515->setFilter(MCP2515::RXF2, false, CAN_ID_IGNITION) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF2, false, CAN_ID_STEERING_ANGLE & 0x0701) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 2\n");
-    if (mcp2515->setFilter(MCP2515::RXF3, false, CAN_ID_STEERING_ANGLE) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF3, false, CAN_ID_IGNITION & 0x0701) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 3\n");
-    if (mcp2515->setFilter(MCP2515::RXF4, false, CAN_ID_ODOMETER) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF4, false, CAN_ID_ODOMETER & 0x0701) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 4\n");
-    if (mcp2515->setFilter(MCP2515::RXF5, false, CAN_ID_GEAR_LIGHTS) != MCP2515::ERROR_OK)
+    if (mcp2515->setFilter(MCP2515::RXF5, false, CAN_ID_GEAR_LIGHTS & 0x0701) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set filter 5\n");
 
     return RESULT_OK;
