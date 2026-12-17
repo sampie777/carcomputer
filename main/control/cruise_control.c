@@ -46,6 +46,7 @@ void cruise_control_apply_pid(State *state) {
         previous_error = 0;
         previous_integral = 0;
         is_pedal_released_after_init = false;
+        state->speed_control.cruise_control.is_steering_adapted = false;
 
         cruise_control_update_graph(state);
         return;
@@ -54,6 +55,7 @@ void cruise_control_apply_pid(State *state) {
     // If pedal is still depressed when cruise control is engaged, just keep using the current pedal value,
     // until the user releases the pedal. Only after that we can switch over to the actual cruise control logic.
     if (!is_pedal_released_after_init && state->car.gas_pedal > CRUISE_CONTROL_OVERRIDE_PEDAL_MIN) {
+        state->speed_control.cruise_control.is_steering_adapted = false;
         state->speed_control.virtual_gas_pedal = state->car.gas_pedal;
         return;
     }
@@ -106,6 +108,7 @@ void cruise_control_apply_pid(State *state) {
     }
 
     double steering_factor = cruise_control_steering_throttle_factor(state->car.steering_angle);
+    state->speed_control.cruise_control.is_steering_adapted = steering_factor < 1.0;
     if (steering_factor < 1.0 && error > 0) {
         state->speed_control.cruise_control.integral = previous_integral;
     }

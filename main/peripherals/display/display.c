@@ -156,6 +156,12 @@ void show_statusbar(State *state, SH1106Config *display) {
         sh1106_draw_string(display, offset_right, 1, FONT_SMALL, FONT_WHITE, buffer);
     }
 
+    offset_right -= 3 + icon_steering_wheel_width;
+    if (state->speed_control.cruise_control.enabled && state->speed_control.cruise_control.is_steering_adapted) {
+        sh1106_draw_icon(display, offset_right, 1,
+                         icon_steering_wheel, sizeof(icon_steering_wheel), icon_steering_wheel_width, FONT_WHITE);
+    }
+
     sh1106_draw_horizontal_line(display, 0, STATUS_BAR_HEIGHT, display->width);
 }
 

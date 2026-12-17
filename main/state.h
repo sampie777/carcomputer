@@ -167,6 +167,7 @@ typedef enum {
 
 typedef struct {
     bool enabled;
+    bool is_steering_adapted;
     double previous_target_speed; // Absolute value in km/h. Used for resetting the CC to the last used target speed after disconnecting or whatever
     double target_speed;          // Absolute value in km/h
     double eta_target_speed;      // Absolute value in km/h

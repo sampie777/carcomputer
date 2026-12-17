@@ -41,4 +41,15 @@ static const unsigned char icon_data[] = {
     0x10, // 00010000
 };
 
+static const int icon_steering_wheel_width = 7;
+static const unsigned char icon_steering_wheel[] = {
+    0x1C, // 00011100
+    0x2A, // 00101010
+    0x49, // 01001001
+    0x79, // 01111001
+    0x49, // 01001001
+    0x2A, // 00101010
+    0x1C, // 00011100
+};
+
 #endif //APP_TEMPLATE_ICONS_H
