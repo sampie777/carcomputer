@@ -753,7 +753,7 @@ void content_pid_config_edit(const State *state, SH1106Config *display) {
     int offset_y = STATUS_BAR_HEIGHT + 5;
     int offset_x, width, padding = 4;
     int print_precision;
-    void *draw_rectangle;
+    void (*draw_rectangle)(SH1106Config *, int, int, int, int);
     char buffer[32];
 
     char type = 'P';
@@ -783,7 +783,7 @@ void content_pid_config_edit(const State *state, SH1106Config *display) {
     width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
     offset_x = (display->width - width) / 2;
     draw_rectangle = state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Factor ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
-    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    draw_rectangle(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, buffer);
     }
@@ -792,7 +792,7 @@ void content_pid_config_edit(const State *state, SH1106Config *display) {
     width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Apply +/-");
     offset_x = (display->width - width) / 2;
     draw_rectangle = state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
-    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    draw_rectangle(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, "Apply +/-");
     }
@@ -816,7 +816,7 @@ void content_settings_edit(const State *state, SH1106Config *display) {
     int offset_y = STATUS_BAR_HEIGHT + 5;
     int offset_x, width, padding = 4;
     int print_precision;
-    void *draw_rectangle;
+    void (*draw_rectangle)(SH1106Config *, int, int, int, int);
     char buffer[32];
 
     snprintf(buffer, sizeof buffer, "Fuel: %.3f R/km", state->trip.fuel_cost_per_km);
@@ -828,7 +828,7 @@ void content_settings_edit(const State *state, SH1106Config *display) {
     width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
     offset_x = (display->width - width) / 2;
     draw_rectangle = state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
-    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    draw_rectangle(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, buffer);
     }
@@ -837,7 +837,7 @@ void content_settings_edit(const State *state, SH1106Config *display) {
     width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Apply +/-");
     offset_x = (display->width - width) / 2;
     draw_rectangle = state->display.settings.edit_selection == SettingsScreenOptionsEditField_Apply ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
-    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    draw_rectangle(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, "Apply +/-");
     }
