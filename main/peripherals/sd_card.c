@@ -12,6 +12,7 @@
 #include <sys/dirent.h>
 #include "../return_codes.h"
 #include "../utils.h"
+#include "../connectivity/spi.h"
 
 #define MOUNT_POINT "/sdcard"
 static const char *TAG = "SD";
@@ -80,18 +81,24 @@ int sd_card_open_file(const char *file_name) {
     char path[SD_PATH_MAX_LENGTH * 2];
     sprintf(path, "%s/%s", MOUNT_POINT, file_name);
 
+    spi_lock();
     if (file == NULL) file = fopen(path, "a");
     if (file == NULL) {
+        spi_unlock();
         ESP_LOGE(TAG, "Failed to open file for writing: %s", path);
         return RESULT_FAILED;
     }
+    spi_unlock();
     return RESULT_OK;
 }
 
 void sd_card_close_file() {
-    if (file == NULL) return;
-    fclose(file);
-    file = NULL;
+    spi_lock();
+    if (file != NULL) {
+        fclose(file);
+        file = NULL;
+    }
+    spi_unlock();
 }
 
 void sd_card_create_directory(const char *directory, char *created_directory) {
@@ -119,11 +126,13 @@ void sd_card_create_directory(const char *directory, char *created_directory) {
 
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, directory_safe_name);
 
+    spi_lock();
     struct stat st;
     if (stat(path, &st) != 0) {
         printf("[SD] Creating directory '%s'\n", path);
         mkdir(path, 0775);
     }
+    spi_unlock();
 
     strncpy(created_directory, directory_safe_name, SD_DIRECTORY_MAX_LENGTH);
     created_directory[SD_DIRECTORY_MAX_LENGTH - 1] = '\0';
@@ -134,13 +143,14 @@ void sd_card_delete_file(const char *file_name) {
     char path[SD_PATH_MAX_LENGTH * 2];
     snprintf(path, sizeof path, "%s/%s", MOUNT_POINT, file_name);
 
+    spi_lock();
     struct stat st;
-    if (stat(path, &st) != 0) return;
-
-    sd_card_close_file();
-
-    // Delete it if it exists
-    unlink(path);
+    if (stat(path, &st) == 0) {
+        sd_card_close_file();
+        // Delete it if it exists
+        unlink(path);
+    }
+    spi_unlock();
 }
 
 int sd_card_rename_file(char *file_name, const char *new_file_name) {
@@ -149,10 +159,13 @@ int sd_card_rename_file(char *file_name, const char *new_file_name) {
     snprintf(old_path, sizeof old_path, "%s/%s", MOUNT_POINT, file_name);
     snprintf(new_path, sizeof new_path, "%s/%s", MOUNT_POINT, new_file_name);
 
+    spi_lock();
     if (rename(old_path, new_path) != 0) {
+        spi_unlock();
         ESP_LOGE(TAG, "Rename failed");
         return RESULT_FAILED;
     }
+    spi_unlock();
 
     strncpy(file_name, new_file_name, SD_PATH_MAX_LENGTH - 1);
     file_name[SD_PATH_MAX_LENGTH - 1] = '\0';
@@ -164,17 +177,27 @@ int sd_card_rename_file(char *file_name, const char *new_file_name) {
  */
 void sd_card_flush_file() {
     static int64_t last_closed_time = 0;
-    if (file == NULL) return;
+    spi_lock();
+    if (file == NULL) {
+        spi_unlock();
+        return;
+    }
 
     fflush(file);
 
-    if (esp_timer_get_time_ms() < last_closed_time + SD_CLOSE_FILE_INTERVAL_MS) return;
-    last_closed_time = esp_timer_get_time_ms();
-    sd_card_close_file();
+    if (esp_timer_get_time_ms() >= last_closed_time + SD_CLOSE_FILE_INTERVAL_MS) {
+        last_closed_time = esp_timer_get_time_ms();
+        sd_card_close_file();
+    }
+    spi_unlock();
 }
 
 int sd_card_file_append(const char *file_name, const char *line) {
-    if (sd_card_open_file(file_name) != RESULT_OK) return RESULT_FAILED;
+    spi_lock();
+    if (sd_card_open_file(file_name) != RESULT_OK) {
+        spi_unlock();
+        return RESULT_FAILED;
+    }
 
     char path[SD_PATH_MAX_LENGTH * 2];
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, file_name);
@@ -182,10 +205,12 @@ int sd_card_file_append(const char *file_name, const char *line) {
     if (fputs(line, file) == EOF) {
         ESP_LOGE(TAG, "Failed to write to file: %s", path);
         sd_card_close_file();
+        spi_unlock();
         return RESULT_FAILED;
     } else {
         sd_card_flush_file();
     }
+    spi_unlock();
     return RESULT_OK;
 }
 
@@ -197,7 +222,10 @@ int sd_card_does_filename_exists(const char *directory,
     char new_file_name[SD_PATH_MAX_LENGTH];
     snprintf(new_file_name, sizeof(new_file_name), "%s/%s-%d.%s", directory, base_file_name, i, base_file_extension);
     snprintf(path, sizeof(path), "%s/%s", MOUNT_POINT, new_file_name);
-    return access(path, F_OK) == 0;
+    spi_lock();
+    int exists = access(path, F_OK) == 0;
+    spi_unlock();
+    return exists;
 }
 
 /**
@@ -262,6 +290,7 @@ void list_files_on_sd_card(const char *directory) {
     DIR *dir;
     struct dirent *entry;
 
+    spi_lock();
     if ((dir = opendir(path)) == NULL) {
         perror("opendir() error");
     } else {
@@ -271,25 +300,29 @@ void list_files_on_sd_card(const char *directory) {
         }
         closedir(dir);
     }
+    spi_unlock();
 }
 
 int sd_card_deinit() {
+    spi_lock();
     sd_card_close_file();
     if (card != NULL) {
         esp_vfs_fat_sdcard_unmount(mount_point, card);
         card = NULL;
     }
+    spi_unlock();
     return RESULT_OK;
 }
 
 int sd_card_init() {
     printf("[SD] Initializing...\n");
 
+    spi_lock();
     if (card != NULL) {
         sd_card_deinit();
     }
 
-    host.max_freq_khz = SDMMC_FREQ_PROBING;
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT;
     host.slot = SPI_DEFAULT_HOST;
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
@@ -306,6 +339,7 @@ int sd_card_init() {
     esp_err_t ret = esp_vfs_fat_sdspi_mount(mount_point, &host, &slot, &mount_config, &card);
 
     if (ret != ESP_OK) {
+        spi_unlock();
         if (ret == ESP_FAIL) {
             ESP_LOGE(TAG, "Failed to mount filesystem. "
                      "If you want the card to be formatted, set the EXAMPLE_FORMAT_IF_MOUNT_FAILED menuconfig option.");
@@ -315,6 +349,7 @@ int sd_card_init() {
         }
         return RESULT_FAILED;
     }
+    spi_unlock();
     ESP_LOGI(TAG, "Filesystem mounted");
 
     sdmmc_card_print_info(stdout, card);

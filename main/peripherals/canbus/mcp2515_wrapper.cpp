@@ -4,8 +4,6 @@
 
 #include <cstring>
 #include <hal/gpio_types.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/semphr.h>
 #include "../../config.h"
 #include "mcp2515_wrapper.h"
 
@@ -15,22 +13,15 @@
 #include "can_definitions.h"
 
 static MCP2515 *mcp2515;
-static SemaphoreHandle_t mcp2515_mutex = NULL;
 
 class Mcp2515Lock {
 public:
-    explicit Mcp2515Lock() : locked_(false) {
-        if (mcp2515_mutex != NULL) {
-            locked_ = xSemaphoreTake(mcp2515_mutex, portMAX_DELAY) == pdTRUE;
-        }
+    explicit Mcp2515Lock() {
+        spi_lock();
     }
     ~Mcp2515Lock() {
-        if (locked_) {
-            xSemaphoreGive(mcp2515_mutex);
-        }
+        spi_unlock();
     }
-private:
-    bool locked_;
 };
 
 static int mcp2515_apply_default_filters() {
@@ -63,9 +54,6 @@ int mcp2515_init(bool listen_only) {
     static spi_device_handle_t spi_handle;
 
     if (!is_registered) {
-        if (mcp2515_mutex == NULL) {
-            mcp2515_mutex = xSemaphoreCreateMutex();
-        }
         spi_register_device(&spi_handle, CANBUS_CHIP_SELECT_PIN);
         mcp2515 = new MCP2515(&spi_handle);
         is_registered = true;

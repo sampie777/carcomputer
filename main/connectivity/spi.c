@@ -4,20 +4,40 @@
 
 #include <driver/spi_common.h>
 #include <hal/gpio_types.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include "spi.h"
 #include "../return_codes.h"
 #include "../utils.h"
 #include "../error_codes.h"
 
+static SemaphoreHandle_t spi_bus_mutex = NULL;
+
+void spi_lock(void) {
+    if (spi_bus_mutex != NULL) {
+        xSemaphoreTakeRecursive(spi_bus_mutex, portMAX_DELAY);
+    }
+}
+
+void spi_unlock(void) {
+    if (spi_bus_mutex != NULL) {
+        xSemaphoreGiveRecursive(spi_bus_mutex);
+    }
+}
+
 
 int spi_init(State *state) {
+    if (spi_bus_mutex == NULL) {
+        spi_bus_mutex = xSemaphoreCreateRecursiveMutex();
+    }
+
     spi_bus_config_t config = {
         .mosi_io_num = SPI_MOSI_PIN,
         .miso_io_num = SPI_MISO_PIN,
         .sclk_io_num = SPI_CLK_PIN,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = (8 * 8)
+        .max_transfer_sz = 4096
     };
     int error = spi_bus_initialize(SPI_DEFAULT_HOST, &config, SPI_DMA_CH_AUTO);
 
@@ -32,7 +52,7 @@ int spi_init(State *state) {
 int spi_register_device(spi_device_handle_t *handle, int cs_pin) {
     spi_device_interface_config_t device_config = {
         .mode = 0,
-        .clock_speed_hz = 2 * (int) 10e6,
+        .clock_speed_hz = 8 * 1000 * 1000,
         .spics_io_num = cs_pin,
         .queue_size = 1
     };

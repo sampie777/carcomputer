@@ -15,6 +15,8 @@ extern "C" {
 
 int spi_init(State *state);
 int spi_register_device(spi_device_handle_t *handle, int cs_pin);
+void spi_lock(void);
+void spi_unlock(void);
 
 #ifdef __cplusplus
 }
