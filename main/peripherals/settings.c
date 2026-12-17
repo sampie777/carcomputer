@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <nvs.h>
 #include <nvs_flash.h>
@@ -5,12 +6,21 @@
 
 #define SETTINGS_NVS_NAMESPACE "settings"
 #define SETTINGS_NVS_KEY_FUEL_COST "fuel_cost"
+#define SETTINGS_NVS_KEY_PID "pid_cfg"
 #define SETTINGS_NVS_VERSION 1
 
 typedef struct {
     uint32_t version;
     double fuel_cost_per_km;
 } SettingsNvsData;
+
+typedef struct {
+    uint32_t version;
+    double pid_kp;
+    double pid_ki;
+    double pid_kd;
+    uint32_t speed_limiter_type;
+} PidSettingsNvsData;
 
 static bool settings_ensure_nvs_init(void) {
     static bool initialized = false;
@@ -36,18 +46,39 @@ bool settings_load(State *state) {
     esp_err_t err = nvs_open(SETTINGS_NVS_NAMESPACE, NVS_READONLY, &handle);
     if (err != ESP_OK) return false;
 
+    bool loaded = false;
+
     SettingsNvsData data = {0};
     size_t size = sizeof(data);
     err = nvs_get_blob(handle, SETTINGS_NVS_KEY_FUEL_COST, &data, &size);
-    nvs_close(handle);
-
-    if (err != ESP_OK || size != sizeof(data) || data.version != SETTINGS_NVS_VERSION || data.fuel_cost_per_km < 0.0) {
-        return false;
+    if (err == ESP_OK && size == sizeof(data) && data.version == SETTINGS_NVS_VERSION && data.fuel_cost_per_km >= 0.0) {
+        state->trip.fuel_cost_per_km = data.fuel_cost_per_km;
+        printf("[settings] Loaded fuel_cost_per_km from NVS: %.3f\n", state->trip.fuel_cost_per_km);
+        loaded = true;
     }
 
-    state->trip.fuel_cost_per_km = data.fuel_cost_per_km;
-    printf("[settings] Loaded fuel_cost_per_km from NVS: %.3f\n", state->trip.fuel_cost_per_km);
-    return true;
+    PidSettingsNvsData pid_data = {0};
+    size_t pid_size = sizeof(pid_data);
+    err = nvs_get_blob(handle, SETTINGS_NVS_KEY_PID, &pid_data, &pid_size);
+    if (err == ESP_OK && pid_size == sizeof(pid_data) && pid_data.version == SETTINGS_NVS_VERSION
+        && isfinite(pid_data.pid_kp) && pid_data.pid_kp >= 0.0
+        && isfinite(pid_data.pid_ki) && pid_data.pid_ki >= 0.0
+        && isfinite(pid_data.pid_kd) && pid_data.pid_kd >= 0.0
+        && pid_data.speed_limiter_type < CruiseControlSpeedLimiterType_MAX_VALUE) {
+        state->speed_control.cruise_control.pidKp = pid_data.pid_kp;
+        state->speed_control.cruise_control.pidKi = pid_data.pid_ki;
+        state->speed_control.cruise_control.pidKd = pid_data.pid_kd;
+        state->speed_control.cruise_control.speed_limiter_type = (CruiseControlSpeedLimiterType) pid_data.speed_limiter_type;
+        printf("[settings] Loaded PID from NVS: P=%.4f I=%.7f D=%.1f limiter=%u\n",
+               state->speed_control.cruise_control.pidKp,
+               state->speed_control.cruise_control.pidKi,
+               state->speed_control.cruise_control.pidKd,
+               (unsigned) state->speed_control.cruise_control.speed_limiter_type);
+        loaded = true;
+    }
+
+    nvs_close(handle);
+    return loaded;
 }
 
 bool settings_save(const State *state) {
@@ -65,7 +96,18 @@ bool settings_save(const State *state) {
         .fuel_cost_per_km = state->trip.fuel_cost_per_km,
     };
 
+    PidSettingsNvsData pid_data = {
+        .version = SETTINGS_NVS_VERSION,
+        .pid_kp = state->speed_control.cruise_control.pidKp,
+        .pid_ki = state->speed_control.cruise_control.pidKi,
+        .pid_kd = state->speed_control.cruise_control.pidKd,
+        .speed_limiter_type = (uint32_t) state->speed_control.cruise_control.speed_limiter_type,
+    };
+
     err = nvs_set_blob(handle, SETTINGS_NVS_KEY_FUEL_COST, &data, sizeof(data));
+    if (err == ESP_OK) {
+        err = nvs_set_blob(handle, SETTINGS_NVS_KEY_PID, &pid_data, sizeof(pid_data));
+    }
     if (err == ESP_OK) {
         err = nvs_commit(handle);
     }
@@ -76,6 +118,11 @@ bool settings_save(const State *state) {
         return false;
     }
 
-    printf("[settings] Saved fuel_cost_per_km to NVS: %.3f\n", state->trip.fuel_cost_per_km);
+    printf("[settings] Saved fuel_cost_per_km=%.3f, PID=(%.4f, %.7f, %.1f) limiter=%u\n",
+           state->trip.fuel_cost_per_km,
+           state->speed_control.cruise_control.pidKp,
+           state->speed_control.cruise_control.pidKi,
+           state->speed_control.cruise_control.pidKd,
+           (unsigned) state->speed_control.cruise_control.speed_limiter_type);
     return true;
 }

@@ -140,6 +140,7 @@ void control_buttons_handle(State *state, Button button) {
                 if (state->display.subscreen.pid_config == SubScreenPidConfig_Select) {
                     if (state->display.pid_config.selected_type == PidConfigScreenOptionsType_SpeedLimiter) {
                         next_option((int *) &state->speed_control.cruise_control.speed_limiter_type, CruiseControlSpeedLimiterType_MAX_VALUE);
+                        settings_save(state);
                     } else {
                         state->display.subscreen.pid_config = SubScreenPidConfig_Edit;
                     }
@@ -225,6 +226,7 @@ void control_buttons_handle(State *state, Button button) {
                         if (state->display.pid_config.factor < 2) state->display.pid_config.factor++;
                     } else if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply) {
                         cruise_control_config_apply_factor(state, 1);
+                        settings_save(state);
                     }
                 }
                 break;
@@ -305,6 +307,7 @@ void control_buttons_handle(State *state, Button button) {
                         if (state->display.pid_config.factor > -6) state->display.pid_config.factor--;
                     } else if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply) {
                         cruise_control_config_apply_factor(state, -1);
+                        settings_save(state);
                     }
                 }
                 break;
@@ -367,6 +370,7 @@ void control_buttons_handle(State *state, Button button) {
                     state->display.current_screen = state->display.pid_config.return_screen == Screen_Settings ? Screen_Settings : Screen_Actions;
                 } else if (state->display.subscreen.pid_config == SubScreenPidConfig_Edit) {
                     if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Factor) {
+                        settings_save(state);
                         state->display.subscreen.pid_config = SubScreenPidConfig_Select;
                     } else if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply) {
                         previous_option((int *) &state->display.pid_config.edit_selection, PidConfigScreenOptionsEditField_MAX_VALUE);
