@@ -173,12 +173,13 @@ void process_http_response(State *state, const char *message, const char *stripp
 }
 
 void process_message(State *state, const char *message) {
-    char *stripped_message = malloc(strlen(message) + 1);
-    strcpy(stripped_message, message);
-    string_char_remove(&stripped_message, '\n');
+    if (message == NULL) return;
+    char stripped_message[MESSAGE_MAX_LENGTH];
+    snprintf(stripped_message, sizeof(stripped_message), "%s", message);
+    char *stripped_ptr = stripped_message;
+    string_char_remove(&stripped_ptr, '\n');
 
     if (strlen(stripped_message) == 0) {
-        free(stripped_message);
         return;
     }
 
@@ -206,7 +207,6 @@ void process_message(State *state, const char *message) {
         }
     }
 
-    free(stripped_message);
 }
 
 
@@ -314,8 +314,8 @@ void gpsgsm_init(A9GState *a9g_state) {
     // Setup UART buffered IO with event queue
     // Install UART driver using an event queue here
     // Multiplying the BUF_SIZE by a factor of 2 in the uart_driver_install function call is done to allocate a larger buffer for both the transmit and receive buffers. This helps to ensure that there is enough space to handle the data being transmitted and received, reducing the risk of buffer overflows and data loss, especially when dealing with high data rates or large amounts of data.
-    ESP_ERROR_CHECK(uart_driver_install(GPSGSM_UART_NUMBER, A9G_UART_BUFFER_SIZE * 2,
-        A9G_UART_BUFFER_SIZE * 2, 10, &uart_queue, 0));
+    ESP_ERROR_CHECK(uart_driver_install(GPSGSM_UART_NUMBER, A9G_UART_BUFFER_SIZE * 4,
+        A9G_UART_BUFFER_SIZE * 2, 20, &uart_queue, 0));
 
     printf("[GPS] Init done\n");
 }

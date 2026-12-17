@@ -7,10 +7,10 @@
 #include "../config.h"
 #include "../state.h"
 #include "../peripherals/display/display.h"
-#include "task_secondary.h"
+#include "task_display.h"
 
-_Noreturn void task_secondary(void *args) {
-    printf("Secondary task started on core: %d\n", xPortGetCoreID());
+_Noreturn void task_display(void *args) {
+    printf("Display task started on core: %d\n", xPortGetCoreID());
     State *state = args;
 
     display_init();

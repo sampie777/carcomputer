@@ -4,11 +4,17 @@
 #include "version.h"
 #include "build_info.h"
 #include "tasks/task_primary.h"
-#include "tasks/task_secondary.h"
+#include "tasks/task_display.h"
+#include "tasks/task_tertiary.h"
+#include "tasks/task_data_logger.h"
+#include "tasks/task_a9g.h"
 #include "connectivity/i2c.h"
 
 #define PRIMARY_TASK_STACK_SIZE (32000)
-#define SECONDARY_TASK_STACK_SIZE (8000)
+#define DISPLAY_TASK_STACK_SIZE (8000)
+#define TERTIARY_TASK_STACK_SIZE (4096)
+#define DATA_LOGGER_TASK_STACK_SIZE (8192)
+#define A9G_TASK_STACK_SIZE (8192)
 
 // Setting up the different tasks
 void app_main(void) {
@@ -34,14 +40,41 @@ void app_main(void) {
         "task_primary",
         PRIMARY_TASK_STACK_SIZE,
         &state,
-        2,
+        4,
         NULL,
         0);
 
     xTaskCreatePinnedToCore(
-        task_secondary,
-        "task_secondary",
-        SECONDARY_TASK_STACK_SIZE,
+        task_tertiary,
+        "task_tertiary",
+        TERTIARY_TASK_STACK_SIZE,
+        &state,
+        3,
+        NULL,
+        tskNO_AFFINITY);
+
+    xTaskCreatePinnedToCore(
+        task_display,
+        "task_display",
+        DISPLAY_TASK_STACK_SIZE,
+        &state,
+        2,
+        NULL,
+        1);
+
+    xTaskCreatePinnedToCore(
+        task_data_logger,
+        "task_data_logger",
+        DATA_LOGGER_TASK_STACK_SIZE,
+        &state,
+        1,
+        NULL,
+        1);
+
+    xTaskCreatePinnedToCore(
+        task_a9g,
+        "task_a9g",
+        A9G_TASK_STACK_SIZE,
         &state,
         1,
         NULL,

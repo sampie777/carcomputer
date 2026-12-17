@@ -8,13 +8,11 @@
 #include "../connectivity/i2c.h"
 #include "../control/control.h"
 #include "../connectivity/spi.h"
-#include "../control/data_logger.h"
-#include "../peripherals/gpsgsm/a9g.h"
 #include "task_primary.h"
 #include "../peripherals/adc.h"
 
 void init(State *state) {
-    state->boot.max_progress = 5;
+    state->boot.max_progress = 3;
     state->boot.max_progress += SD_FILE_SEARCH_MIN_POWER;
     state->boot.progress = 0;
 
@@ -25,12 +23,6 @@ void init(State *state) {
     state->boot.progress++;
 
     control_init(state);
-    state->boot.progress++;
-
-    // a9g_init(state);
-    state->boot.progress++;
-
-    // data_logger_init(state);
     state->boot.progress++;
 
     state->boot.is_booting = false;
@@ -62,14 +54,7 @@ _Noreturn void task_primary(void *args) {
         if (state->diagnostics.status == DiagnosticsStep_Off) {
             control_cruise_control(state);
         }
-        control_mpu_power(state);
-        // a9g_process(state);
         control_process_car(state);
-        // data_logger_process(state);
-        control_run_diagnostics_activation(state);
-        control_run_motion_calibration(state);
-        control_run_compass_calibration(state);
-        control_manage_car_lock(state);
 
         vTaskDelay(1);
     }

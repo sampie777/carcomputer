@@ -4,6 +4,8 @@
 
 #include <cstring>
 #include <hal/gpio_types.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include "../../config.h"
 #include "mcp2515_wrapper.h"
 
@@ -13,6 +15,23 @@
 #include "can_definitions.h"
 
 static MCP2515 *mcp2515;
+static SemaphoreHandle_t mcp2515_mutex = NULL;
+
+class Mcp2515Lock {
+public:
+    explicit Mcp2515Lock() : locked_(false) {
+        if (mcp2515_mutex != NULL) {
+            locked_ = xSemaphoreTake(mcp2515_mutex, portMAX_DELAY) == pdTRUE;
+        }
+    }
+    ~Mcp2515Lock() {
+        if (locked_) {
+            xSemaphoreGive(mcp2515_mutex);
+        }
+    }
+private:
+    bool locked_;
+};
 
 static int mcp2515_apply_default_filters() {
     // High priority buffer (MASK0=0x07f2 so RXF0 matches 0x354, 0x358, and 0x35d)
@@ -44,10 +63,15 @@ int mcp2515_init(bool listen_only) {
     static spi_device_handle_t spi_handle;
 
     if (!is_registered) {
+        if (mcp2515_mutex == NULL) {
+            mcp2515_mutex = xSemaphoreCreateMutex();
+        }
         spi_register_device(&spi_handle, CANBUS_CHIP_SELECT_PIN);
         mcp2515 = new MCP2515(&spi_handle);
         is_registered = true;
     }
+
+    Mcp2515Lock lock;
 
     if (mcp2515->reset() != MCP2515::ERROR_OK) {
         // Reduce logging
@@ -84,6 +108,7 @@ int mcp2515_init(bool listen_only) {
 }
 
 int mcp2515_read_message(CanMessage *message) {
+    Mcp2515Lock lock;
     can_frame frame = {};
     MCP2515::ERROR result = mcp2515->readMessage(&frame);
 
@@ -122,6 +147,7 @@ int mcp2515_read_message(CanMessage *message) {
 }
 
 int mcp2515_send_message(const CanMessage *message) {
+    Mcp2515Lock lock;
     struct can_frame frame = {
         .can_id = message->id,
         .can_dlc = message->length,
@@ -136,6 +162,7 @@ int mcp2515_send_message(const CanMessage *message) {
 }
 
 int mcp2515_set_diag_filter(uint32_t rx_id) {
+    Mcp2515Lock lock;
     if (!mcp2515) return RESULT_FAILED;
 
     if (rx_id != 0) {
@@ -166,9 +193,11 @@ int mcp2515_set_diag_filter(uint32_t rx_id) {
 }
 
 uint8_t mcp2515_get_mode() {
+    Mcp2515Lock lock;
     return mcp2515->getMode();
 }
 
 uint8_t mcp2515_get_config3() {
+    Mcp2515Lock lock;
     return mcp2515->getConfig3();
 }
