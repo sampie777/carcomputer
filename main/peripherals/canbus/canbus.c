@@ -466,8 +466,21 @@ void canbus_check_controller_connection(State *state) {
     uint8_t config3 = mcp2515_get_config3();
     state->car.is_controller_connected = (config3 >> 3) == 0x10; // Check certain bits we know will be constant
 
-    if (state->car.is_controller_connected) return;
-    canbus_init();
+    if (!state->car.is_controller_connected) {
+        canbus_init();
+        return;
+    }
+
+    uint8_t eflg = mcp2515_get_error_flags();
+    if (eflg & MCP2515_EFLG_TXBO) {
+        printf("[CAN] Controller bus-off (EFLG=0x%02x), reinitializing...\n", eflg);
+        canbus_init();
+        return;
+    }
+    if (eflg & (MCP2515_EFLG_RX0OVR | MCP2515_EFLG_RX1OVR)) {
+        printf("[CAN] RX buffer overflow (EFLG=0x%02x), clearing flags\n", eflg);
+        mcp2515_clear_rx_overflow();
+    }
 }
 
 int canbus_generate_speed_and_brake_message(double speed, bool is_braking, bool is_ignition_on) {

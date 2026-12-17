@@ -189,3 +189,15 @@ uint8_t mcp2515_get_config3() {
     Mcp2515Lock lock;
     return mcp2515->getConfig3();
 }
+
+uint8_t mcp2515_get_error_flags() {
+    Mcp2515Lock lock;
+    if (!mcp2515) return 0;
+    return mcp2515->getErrorFlags();
+}
+
+void mcp2515_clear_rx_overflow() {
+    Mcp2515Lock lock;
+    if (!mcp2515) return;
+    mcp2515->clearRXnOVRFlags();
+}

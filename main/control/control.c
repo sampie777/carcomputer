@@ -127,10 +127,11 @@ void control_process_car(State *state) {
 
 void control_mpu_power(State *state) {
     static int64_t ignition_off_time = 0;
+    bool is_engine_or_vehicle_active = state->car.is_connected && (state->car.rpm > 1 || state->car.speed > 1.0);
     if (!state->boot.is_rebooting && (
             state->car.is_ignition_on ||
+            is_engine_or_vehicle_active ||
             state->diagnostics.status != DiagnosticsStep_Off || // Whether diagnostics is running
-            !state->car.is_controller_connected                 // Don't power off the module as we are most probably not in a car environment
         )) {
         gpio_set_level(POWER_PIN, 1);
         ignition_off_time = 0;

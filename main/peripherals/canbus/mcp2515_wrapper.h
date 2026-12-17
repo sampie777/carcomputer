@@ -8,6 +8,10 @@
 
 #include "canbus.h"
 
+#define MCP2515_EFLG_TXBO   (1 << 5)
+#define MCP2515_EFLG_RX0OVR (1 << 6)
+#define MCP2515_EFLG_RX1OVR (1 << 7)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,6 +22,8 @@ extern "C" {
     int mcp2515_set_diag_filter(uint32_t rx_id);
     uint8_t mcp2515_get_mode();
     uint8_t mcp2515_get_config3();
+    uint8_t mcp2515_get_error_flags();
+    void mcp2515_clear_rx_overflow();
 
 #ifdef __cplusplus
 }
