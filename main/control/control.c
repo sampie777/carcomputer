@@ -566,7 +566,17 @@ void control_run_compass_calibration(State *state) {
 void control_manage_car_lock(State *state) {
     static uint32_t last_unlocked_odometer = 0;
     static bool was_locked = false;
+    static bool has_auto_locked = false;
     state->car.should_be_locked = false;
+
+    if (state->car.speed < 30) {
+        has_auto_locked = false;
+    } else if (state->car.speed > 35 && !has_auto_locked) {
+        has_auto_locked = true;
+        if (!state->car.is_locked) {
+            canbus_send_lock_doors(state, true);
+        }
+    }
 
     if ((!state->car.is_locked && was_locked) || (last_unlocked_odometer == 0 && state->car.odometer > 0)) {
         last_unlocked_odometer = state->car.odometer;
