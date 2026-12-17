@@ -221,7 +221,7 @@ void content_motion_sensors_data_graphical(const State *state, SH1106Config *dis
 
     offset_x += margin + 2 * radius;
     draw_level_circle(display, offset_x, offset_y, radius,
-                      state->motion.gyro_x, state->motion.gyro_z, 1.0 / 10);
+                      state->motion.gyro_z, state->motion.gyro_x, 1.0 / 7);
     double gyro_xz = sqrt(state->motion.gyro_x * state->motion.gyro_x
                           + state->motion.gyro_z * state->motion.gyro_z);
     length = snprintf(buffer, sizeof buffer, "%3.0f", gyro_xz);
@@ -231,7 +231,7 @@ void content_motion_sensors_data_graphical(const State *state, SH1106Config *dis
     if (!state->motion.has_compass) return;
     offset_x += margin + 2 * radius;
     draw_level_circle(display, offset_x, offset_y, radius,
-                      state->motion.compass_x, state->motion.compass_y, 1.0 / 100);
+                      state->motion.compass_y, state->motion.compass_x, 1.0 / 10);
     double heading = atan2(state->motion.compass_y, state->motion.compass_x) * 180.0 / M_PI;
     int heading_deg = ((int) round(heading) % 360 + 360) % 360;
     length = snprintf(buffer, sizeof buffer, "%3d", heading_deg);
