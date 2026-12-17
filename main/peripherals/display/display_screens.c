@@ -334,8 +334,6 @@ char *content_actions_get_option_text(ActionsScreenOptions option_index) {
             return "Car actions";
         case ScreenActionsOptions_ReadDtcs:
             return "Read DTCs";
-        case ScreenActionsOptions_ActivateSeatbelt:
-            return "Set seatbelt on";
         case ScreenActionsOptions_ActivateDiagnostics:
             return "Initialize diagnostics";
         case ScreenActionsOptions_ActivateSim:
@@ -564,27 +562,6 @@ void content_about(const State *state, SH1106Config *display) {
     sprintf(buffer, "Session ID: %lu", state->logging_session_id);
     sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 
-}
-
-void content_about_cruise_control(const State *state, SH1106Config *display) {
-    int offset_x = 0;
-    int offset_y = STATUS_BAR_HEIGHT + 5;
-    char buffer[64];
-
-    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, "Cruise control params");
-    offset_y += 10;
-
-    sprintf(buffer, "Kp: %.6f", state->speed_control.cruise_control.pidKp);
-    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
-    offset_y += 9;
-    sprintf(buffer, "Ki:  %.6f", state->speed_control.cruise_control.pidKi);
-    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
-    offset_y += 9;
-    sprintf(buffer, "Kd: %.6f", state->speed_control.cruise_control.pidKd);
-    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
-    offset_y += 10;
-    sprintf(buffer, "Pedal: %3.0f %%", state->car.gas_pedal * 100);
-    sh1106_draw_string(display, offset_x, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 }
 
 void content_about_car(const State *state, SH1106Config *display) {

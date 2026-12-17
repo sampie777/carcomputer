@@ -12,7 +12,7 @@
 #include "math.h"
 
 typedef enum {
-    Screen_Booting = 0,
+    Screen_Booting,
     Screen_Rebooting,
     Screen_Menu,
     Screen_Speed,
@@ -28,31 +28,30 @@ typedef enum {
 } Screen;
 
 typedef enum {
-    ScreenSensors_SensorsMotionValues = 0,
-    ScreenSensors_SensorsMotionGraphical,
-    ScreenSensors_SensorsInputs,
-    ScreenSensors_Engine,
     ScreenSensors_Fuel,
+    ScreenSensors_Engine,
+    ScreenSensors_SensorsInputs,
+    ScreenSensors_SensorsMotionGraphical,
+    ScreenSensors_SensorsMotionValues,
     ScreenSensors_GPS,
+    ScreenSensors_AboutCar,
     ScreenSensors_MAX_VALUE,
 } SubScreenSensors;
 
 typedef enum {
-    ScreenAbout_SD = 0,
-    ScreenAbout_AboutCruiseControl,
-    ScreenAbout_AboutCar,
+    ScreenAbout_SD,
     ScreenAbout_MAX_VALUE,
 } SubScreenAbout;
 
 typedef enum {
-    SubScreenSpeed_CruiseControl = 0,
+    SubScreenSpeed_CruiseControl,
     SubScreenSpeed_PedalControl,
     SubScreenSpeed_Graph,
     SubScreenSpeed_MAX_VALUE,
 } SubScreenSpeed;
 
 typedef enum {
-    SubScreenCruiseControl_Main = 0,
+    SubScreenCruiseControl_Main,
     SubScreenCruiseControl_Graph,
     SubScreenCruiseControl_ETA,
     SubScreenCruiseControl_MAX_VALUE,
@@ -82,13 +81,12 @@ typedef enum {
 } MainMenuScreenOptions;
 
 typedef enum {
-    ScreenActionsOptions_LockDoors,
-    ScreenActionsOptions_BcmActions,
     ScreenActionsOptions_ReadDtcs,
-    ScreenActionsOptions_ActivateSeatbelt,
+    ScreenActionsOptions_BcmActions,
+    ScreenActionsOptions_Reboot,
     ScreenActionsOptions_ActivateDiagnostics,
     ScreenActionsOptions_ActivateSim,
-    ScreenActionsOptions_Reboot,
+    ScreenActionsOptions_LockDoors,
     ScreenActionsOptions_PidConfig,
     ScreenActionsOptions_CalibrateMotion,
     ScreenActionsOptions_CalibrateCompass,
@@ -96,21 +94,21 @@ typedef enum {
 } ActionsScreenOptions;
 
 typedef enum {
+    ScreenBcmActionsOptions_Beep1,
+    ScreenBcmActionsOptions_Beep2,
+    ScreenBcmActionsOptions_Daylights,
+    ScreenBcmActionsOptions_DoorLight,
+    ScreenBcmActionsOptions_FrontWipers,
+    ScreenBcmActionsOptions_Headlights,
+    ScreenBcmActionsOptions_KeyLight,
     ScreenBcmActionsOptions_LockAllDoors,
     ScreenBcmActionsOptions_LockOtherDoors,
     ScreenBcmActionsOptions_OpenBoot,
-    ScreenBcmActionsOptions_RearHeater,
-    ScreenBcmActionsOptions_Beep1,
-    ScreenBcmActionsOptions_TripleBeep,
-    ScreenBcmActionsOptions_Beep2,
-    ScreenBcmActionsOptions_RightBlinker,
-    ScreenBcmActionsOptions_Daylights,
-    ScreenBcmActionsOptions_Headlights,
     ScreenBcmActionsOptions_RearFog,
-    ScreenBcmActionsOptions_FrontWipers,
+    ScreenBcmActionsOptions_RearHeater,
     ScreenBcmActionsOptions_RearWiper,
-    ScreenBcmActionsOptions_KeyLight,
-    ScreenBcmActionsOptions_DoorLight,
+    ScreenBcmActionsOptions_RightBlinker,
+    ScreenBcmActionsOptions_TripleBeep,
     ScreenBcmActionsOptions_MAX_VALUE,
 } BcmActionsScreenOptions;
 

@@ -271,6 +271,9 @@ void show_screen(State *state, SH1106Config *display) {
                 case ScreenSensors_GPS:
                     content_location_data(state, display);
                     break;
+                case ScreenSensors_AboutCar:
+                    content_about_car(state, display);
+                    break;
                 default:
                     break;
             }
@@ -286,12 +289,6 @@ void show_screen(State *state, SH1106Config *display) {
             switch (state->display.subscreen.about) {
                 case ScreenAbout_SD:
                     content_about(state, display);
-                    break;
-                case ScreenAbout_AboutCruiseControl:
-                    content_about_cruise_control(state, display);
-                    break;
-                case ScreenAbout_AboutCar:
-                    content_about_car(state, display);
                     break;
                 default:
                     break;

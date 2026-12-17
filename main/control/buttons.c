@@ -64,9 +64,6 @@ void control_buttons_handle(State *state, Button button) {
                         state->display.current_screen = Screen_DtcRead;
                         canbus_dtc_read_start(state);
                         break;
-                    case ScreenActionsOptions_ActivateSeatbelt:
-                        canbus_send_seatbelt_message(state, true);
-                        break;
                     case ScreenActionsOptions_ActivateDiagnostics:
                         state->diagnostics.status = DiagnosticsStep_Off + 1;
                         break;

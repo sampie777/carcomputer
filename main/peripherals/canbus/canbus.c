@@ -595,14 +595,6 @@ int canbus_send_lock_doors(const State *state, bool lock_doors) {
     return canbus_send_bcm_action(ScreenBcmActionsOptions_LockAllDoors);
 }
 
-int canbus_send_seatbelt_message(const State *state, bool set_seatbelt_on) {
-    printf("Turning seatbelt on... ");
-    int result = canbus_generate_seatbelt_message(state->car.speed, set_seatbelt_on, state->car.is_ignition_on);
-    if (result != RESULT_OK) printf("failed");
-    printf("\n");
-    return result;
-}
-
 void canbus_dtc_read_start(State *state) {
     memset(&state->dtc_read, 0, sizeof(state->dtc_read));
     dtc_isotp_reset();
