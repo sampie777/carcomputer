@@ -144,6 +144,7 @@ static void sim_init_state(State *state, SimContext *sim) {
     state->speed_control.cruise_control.pidKp = CRUISE_CONTROL_PID_Kp;
     state->speed_control.cruise_control.pidKi = CRUISE_CONTROL_PID_Ki;
     state->speed_control.cruise_control.pidKd = CRUISE_CONTROL_PID_Kd;
+    state->trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
 
     state->car.is_connected = true;
     state->car.is_controller_connected = true;

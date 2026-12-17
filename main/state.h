@@ -25,6 +25,7 @@ typedef enum {
     Screen_CompassCalibration,
     Screen_BcmActions,
     Screen_DtcRead,
+    Screen_Settings,
 } Screen;
 
 typedef enum {
@@ -64,12 +65,19 @@ typedef enum {
     SubScreenPidConfig_MAX_VALUE,
 } SubScreenPidConfig;
 
+typedef enum {
+    SubScreenSettings_Select,
+    SubScreenSettings_Edit,
+    SubScreenSettings_MAX_VALUE,
+} SubScreenSettings;
+
 typedef struct {
     SubScreenSensors sensors;
     SubScreenAbout about;
     SubScreenSpeed speed;
     SubScreenCruiseControl cruise_control;
     SubScreenPidConfig pid_config;
+    SubScreenSettings settings;
 } SubScreen;
 
 // This also determines the order in which the options are shown on the display
@@ -77,6 +85,7 @@ typedef enum {
     ScreenMenuOption_CruiseControl,
     ScreenMenuOption_Sensors,
     ScreenMenuOption_Actions,
+    ScreenMenuOption_Settings,
     ScreenMenuOption_About,
     ScreenMenuOption_MAX_VALUE, ScreenMenuOption_GPS,
 } MainMenuScreenOptions;
@@ -131,7 +140,26 @@ typedef struct {
     PidConfigScreenOptionsType selected_type;
     PidConfigScreenOptionsEditField edit_selection;
     int factor;
+    Screen return_screen;
 } PidConfigScreenOptions;
+
+typedef enum {
+    SettingsScreenOption_FuelCost,
+    SettingsScreenOption_PidConfig,
+    SettingsScreenOption_MAX_VALUE,
+} SettingsScreenOptionsType;
+
+typedef enum {
+    SettingsScreenOptionsEditField_Factor,
+    SettingsScreenOptionsEditField_Apply,
+    SettingsScreenOptionsEditField_MAX_VALUE,
+} SettingsScreenOptionsEditField;
+
+typedef struct {
+    SettingsScreenOptionsType selected_option;
+    SettingsScreenOptionsEditField edit_selection;
+    int factor;
+} SettingsScreenOptions;
 
 
 typedef enum {
@@ -150,7 +178,9 @@ typedef struct {
     ActionsScreenOptions actions_option_selection;
     BcmActionsScreenOptions bcm_actions_option_selection;
     PidConfigScreenOptions pid_config;
+    SettingsScreenOptions settings;
     SubScreen subscreen;
+    bool trip_summary_dismissed;
 } DisplayState;
 
 #define CRUISE_CONTROL_GRAPH_SIZE DISPLAY_WIDTH
@@ -418,12 +448,21 @@ typedef struct {
 } ErrorLogState;
 
 typedef struct {
+    int64_t total_time_ms;
+    double distance_km;
+    double max_speed;
+    double avg_speed;
+    double fuel_cost_per_km;
+} TripState;
+
+typedef struct {
     int16_t power_off_count_down_sec;
     uint32_t logging_session_id;
     uint32_t errors;
     ErrorLogState error_log;
     char *device_name;
     CarState car;
+    TripState trip;
     SpeedControlState speed_control;
     DisplayState display;
     MotionState motion;

@@ -172,6 +172,18 @@ int sh1106_draw_string_with_spacing(SH1106Config *config, int x, int y, FontSize
  * @param c
  * @return the total horizontal pixel length used to draw the string
  */
+int sh1106_get_string_width(FontSize size, const char *c) {
+    int offset_x = 0;
+    size_t length = strlen(c);
+    for (size_t i = 0; i < length; i++) {
+        offset_x += font_width * size;
+        if (font[(uint8_t) c[i] * font_width + font_width - 1] != 0x00) {
+            offset_x += size;
+        }
+    }
+    return offset_x;
+}
+
 int sh1106_draw_string(SH1106Config *config, int x, int y, FontSize size, FontColor color, const char *c) {
     return sh1106_draw_string_with_spacing(config, x, y, size, color, (uint8_t *) c, 0);
 }

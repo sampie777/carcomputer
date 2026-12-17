@@ -16,6 +16,7 @@
 #include "test_cruisecontrol.h"
 #include "../utils.h"
 #include "../peripherals/display/display.h"
+#include "../peripherals/settings.h"
 #include "mocks/carcomputer/peripherals/display/sh1106_i2c.h"
 #include "mocks/idf/esp_timer.h"
 #include "utils/common.h"
@@ -105,6 +106,46 @@ void test_display_error_log() {
     control_buttons_handle(&state, BUTTON_CONFIRM);
     assert(state.error_log.count == 0);
     assert(state.error_log.scroll_index == 0);
+}
+
+void test_display_shutdown_trip_summary() {
+    State state = {0};
+    settings_mock_reset_nvs();
+    state.boot.is_booting = false;
+    state.power_off_count_down_sec = -1;
+    state.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+
+    // Navigate Main Menu -> Settings -> Edit fuel cost and save to NVS
+    state.display.current_screen = Screen_Menu;
+    state.display.menu_option_selection = ScreenMenuOption_Settings;
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.display.current_screen == Screen_Settings);
+    assert(state.display.subscreen.settings == SubScreenSettings_Select);
+
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.display.subscreen.settings == SubScreenSettings_Edit);
+
+    // Move from Factor to Apply and increase by 0.01 (default factor = -2)
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    control_buttons_handle(&state, BUTTON_INCREASE);
+    assert(state.trip.fuel_cost_per_km > 2.421 && state.trip.fuel_cost_per_km < 2.423);
+
+    // Verify NVS reload restores saved value
+    State reloaded = {0};
+    reloaded.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    assert(settings_load(&reloaded) == true);
+    assert(reloaded.trip.fuel_cost_per_km == state.trip.fuel_cost_per_km);
+
+    // Simulate driving and rendering shutdown trip summary
+    state.trip.total_time_ms = 3661000; // 01:01:01
+    state.trip.distance_km = 50.0;
+    state.trip.max_speed = 110.0;
+    state.trip.avg_speed = 49.2;
+    state.car.fuel_used_liters = 4.25;
+    state.power_off_count_down_sec = 3;
+
+    display_init();
+    display_update(&state);
 }
 
 void test_display_sms() {
@@ -433,4 +474,44 @@ void test_display_error_log() {
     control_buttons_handle(&state, BUTTON_CONFIRM);
     assert(state.error_log.count == 0);
     assert(state.error_log.scroll_index == 0);
+}
+
+void test_display_shutdown_trip_summary() {
+    State state = {0};
+    settings_mock_reset_nvs();
+    state.boot.is_booting = false;
+    state.power_off_count_down_sec = -1;
+    state.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+
+    // Navigate Main Menu -> Settings -> Edit fuel cost and save to NVS
+    state.display.current_screen = Screen_Menu;
+    state.display.menu_option_selection = ScreenMenuOption_Settings;
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.display.current_screen == Screen_Settings);
+    assert(state.display.subscreen.settings == SubScreenSettings_Select);
+
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    assert(state.display.subscreen.settings == SubScreenSettings_Edit);
+
+    // Move from Factor to Apply and increase by 0.01 (default factor = -2)
+    control_buttons_handle(&state, BUTTON_CONFIRM);
+    control_buttons_handle(&state, BUTTON_INCREASE);
+    assert(state.trip.fuel_cost_per_km > 2.421 && state.trip.fuel_cost_per_km < 2.423);
+
+    // Verify NVS reload restores saved value
+    State reloaded = {0};
+    reloaded.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    assert(settings_load(&reloaded) == true);
+    assert(reloaded.trip.fuel_cost_per_km == state.trip.fuel_cost_per_km);
+
+    // Simulate driving and rendering shutdown trip summary
+    state.trip.total_time_ms = 3661000; // 01:01:01
+    state.trip.distance_km = 50.0;
+    state.trip.max_speed = 110.0;
+    state.trip.avg_speed = 49.2;
+    state.car.fuel_used_liters = 4.25;
+    state.power_off_count_down_sec = 3;
+
+    display_init();
+    display_update(&state);
 }

@@ -74,6 +74,8 @@ char *content_main_menu_get_option_text(MainMenuScreenOptions option_index) {
             return "Sensors";
         case ScreenMenuOption_Actions:
             return "Actions";
+        case ScreenMenuOption_Settings:
+            return "Settings";
         case ScreenMenuOption_GPS:
             return "GPS";
         case ScreenMenuOption_About:
@@ -108,6 +110,12 @@ void content_main_menu(const State *state, SH1106Config *display) {
     }
 }
 
+static void draw_label_value(SH1106Config *display, int x_left, int x_right, int y, const char *label, const char *value) {
+    sh1106_draw_string(display, x_left, y, FONT_SMALL, FONT_WHITE, label);
+    int val_width = sh1106_get_string_width(FONT_SMALL, value);
+    sh1106_draw_string(display, x_right - val_width, y, FONT_SMALL, FONT_WHITE, value);
+}
+
 void content_power_off_count_down(State *state, SH1106Config *display) {
     int offset_y = 0;
     char buffer[32];
@@ -119,6 +127,36 @@ void content_power_off_count_down(State *state, SH1106Config *display) {
                                  display->width, row_height);
     sh1106_draw_string_centered_x(display, offset_y + margin,
                                   FONT_SMALL, FONT_BLACK, buffer);
+}
+
+void content_power_off_trip_summary(const State *state, SH1106Config *display) {
+    char buffer[32];
+    int row_height = 12;
+
+    long total_sec = (long) (state->trip.total_time_ms / 1000);
+    int hours = (int) (total_sec / 3600);
+    int minutes = (int) ((total_sec % 3600) / 60);
+    int seconds = (int) (total_sec % 60);
+    double fuel_cost = state->trip.distance_km * state->trip.fuel_cost_per_km;
+
+    int x_left = 0;
+    int x_right = display->width;
+    int y = row_height + 3;
+
+    snprintf(buffer, sizeof buffer, "%02d:%02d:%02d", hours, minutes, seconds);
+    draw_label_value(display, x_left, x_right, y, "Time:", buffer);
+
+    y += 12;
+    snprintf(buffer, sizeof buffer, "%.2f km", state->trip.distance_km);
+    draw_label_value(display, x_left, x_right, y, "Distance:", buffer);
+
+    y += 12;
+    snprintf(buffer, sizeof buffer, "%.2f L / R %.2f", state->car.fuel_used_liters, fuel_cost);
+    draw_label_value(display, x_left, x_right, y, "Fuel:", buffer);
+
+    y += 12;
+    snprintf(buffer, sizeof buffer, "%.0f / %.0f km/h", state->trip.max_speed, state->trip.avg_speed);
+    draw_label_value(display, x_left, x_right, y, "Max/Avg:", buffer);
 }
 
 void content_motion_sensors_data(const State *state, SH1106Config *display) {
@@ -754,6 +792,51 @@ void content_pid_config_edit(const State *state, SH1106Config *display) {
     width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Apply +/-");
     offset_x = (display->width - width) / 2;
     draw_rectangle = state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
+    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    if (draw_rectangle == &sh1106_draw_filled_rectangle) {
+        sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, "Apply +/-");
+    }
+}
+
+void content_settings(const State *state, SH1106Config *display) {
+    const int selection_item_height = 12;
+    char buffer[32];
+
+    snprintf(buffer, sizeof buffer, "Fuel: %.3f R/km", state->trip.fuel_cost_per_km);
+    int y = STATUS_BAR_HEIGHT + 2;
+    content_main_menu_option(display, y, selection_item_height, buffer,
+                             state->display.settings.selected_option == SettingsScreenOption_FuelCost);
+
+    y += selection_item_height;
+    content_main_menu_option(display, y, selection_item_height, "PID config",
+                             state->display.settings.selected_option == SettingsScreenOption_PidConfig);
+}
+
+void content_settings_edit(const State *state, SH1106Config *display) {
+    int offset_y = STATUS_BAR_HEIGHT + 5;
+    int offset_x, width, padding = 4;
+    int print_precision;
+    void *draw_rectangle;
+    char buffer[32];
+
+    snprintf(buffer, sizeof buffer, "Fuel: %.3f R/km", state->trip.fuel_cost_per_km);
+    sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+
+    offset_y += 12 + padding;
+    print_precision = state->display.settings.factor < 0 ? -state->display.settings.factor : 0;
+    snprintf(buffer, sizeof buffer, "%.*f", print_precision, pow(10, state->display.settings.factor));
+    width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
+    offset_x = (display->width - width) / 2;
+    draw_rectangle = state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
+    ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
+    if (draw_rectangle == &sh1106_draw_filled_rectangle) {
+        sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, buffer);
+    }
+
+    offset_y += 15 + padding;
+    width = sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, "Apply +/-");
+    offset_x = (display->width - width) / 2;
+    draw_rectangle = state->display.settings.edit_selection == SettingsScreenOptionsEditField_Apply ? &sh1106_draw_filled_rectangle : &sh1106_draw_rectangle;
     ((void(*)()) draw_rectangle)(display, offset_x - padding - 1, offset_y - padding, width + 2 * padding - 1, 8 + 2 * padding - 1);
     if (draw_rectangle == &sh1106_draw_filled_rectangle) {
         sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_BLACK, "Apply +/-");

@@ -13,5 +13,6 @@ void test_display_cruisecontrol_subscreen_graph();
 void test_display_cruisecontrol_subscreen_eta();
 void test_display_speed_pedal_control();
 void test_display_error_log();
+void test_display_shutdown_trip_summary();
 
 #endif //CARCOMPUTER_TEST_DISPLAY_H

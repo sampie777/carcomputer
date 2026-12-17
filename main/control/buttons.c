@@ -2,6 +2,7 @@
 // Created by samuel on 2024/12/06.
 //
 
+#include <math.h>
 #include <stdio.h>
 #include "buttons.h"
 
@@ -10,7 +11,16 @@
 #include "../peripherals/canbus/canbus.h"
 #include "../peripherals/gpsgsm/gpsgsm.h"
 #include "../peripherals/mpu9250.h"
+#include "../peripherals/settings.h"
 #include "../error_codes.h"
+
+static void settings_apply_fuel_cost_factor(State *state, int direction) {
+    state->trip.fuel_cost_per_km += direction * pow(10, state->display.settings.factor);
+    if (state->trip.fuel_cost_per_km < 0.0) {
+        state->trip.fuel_cost_per_km = 0.0;
+    }
+    settings_save(state);
+}
 
 void next_option(int *option, int max) {
     (*option)++;
@@ -42,6 +52,13 @@ void control_buttons_handle(State *state, Button button) {
                         break;
                     case ScreenMenuOption_Actions:
                         state->display.current_screen = Screen_Actions;
+                        break;
+                    case ScreenMenuOption_Settings:
+                        state->display.current_screen = Screen_Settings;
+                        state->display.subscreen.settings = SubScreenSettings_Select;
+                        state->display.settings.selected_option = SettingsScreenOption_FuelCost;
+                        state->display.settings.edit_selection = SettingsScreenOptionsEditField_Factor;
+                        state->display.settings.factor = -2;
                         break;
                     case ScreenMenuOption_About:
                         state->display.current_screen = Screen_About;
@@ -80,6 +97,7 @@ void control_buttons_handle(State *state, Button button) {
                     case ScreenActionsOptions_PidConfig:
                         state->display.current_screen = Screen_PidConfig;
                         state->display.pid_config.selected_type = 0;
+                        state->display.pid_config.return_screen = Screen_Actions;
                         break;
                     case ScreenActionsOptions_CalibrateMotion:
                         memset(&state->motion.calibration, 0, sizeof(state->motion.calibration));
@@ -130,6 +148,23 @@ void control_buttons_handle(State *state, Button button) {
                         next_option((int *) &state->display.pid_config.edit_selection, PidConfigScreenOptionsEditField_MAX_VALUE);
                     }
                 }
+            }
+            if (state->display.current_screen == Screen_Settings) {
+                if (state->display.subscreen.settings == SubScreenSettings_Select) {
+                    if (state->display.settings.selected_option == SettingsScreenOption_FuelCost) {
+                        state->display.subscreen.settings = SubScreenSettings_Edit;
+                    } else if (state->display.settings.selected_option == SettingsScreenOption_PidConfig) {
+                        state->display.current_screen = Screen_PidConfig;
+                        state->display.subscreen.pid_config = SubScreenPidConfig_Select;
+                        state->display.pid_config.selected_type = 0;
+                        state->display.pid_config.return_screen = Screen_Settings;
+                    }
+                } else if (state->display.subscreen.settings == SubScreenSettings_Edit) {
+                    if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor) {
+                        next_option((int *) &state->display.settings.edit_selection, SettingsScreenOptionsEditField_MAX_VALUE);
+                    }
+                }
+                break;
             }
 
             if (state->display.current_screen == Screen_Speed) {
@@ -190,6 +225,18 @@ void control_buttons_handle(State *state, Button button) {
                         if (state->display.pid_config.factor < 2) state->display.pid_config.factor++;
                     } else if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply) {
                         cruise_control_config_apply_factor(state, 1);
+                    }
+                }
+                break;
+            }
+            if (state->display.current_screen == Screen_Settings) {
+                if (state->display.subscreen.settings == SubScreenSettings_Select) {
+                    previous_option((int *) &state->display.settings.selected_option, SettingsScreenOption_MAX_VALUE);
+                } else if (state->display.subscreen.settings == SubScreenSettings_Edit) {
+                    if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor) {
+                        if (state->display.settings.factor < 0) state->display.settings.factor++;
+                    } else if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Apply) {
+                        settings_apply_fuel_cost_factor(state, 1);
                     }
                 }
                 break;
@@ -262,6 +309,18 @@ void control_buttons_handle(State *state, Button button) {
                 }
                 break;
             }
+            if (state->display.current_screen == Screen_Settings) {
+                if (state->display.subscreen.settings == SubScreenSettings_Select) {
+                    next_option((int *) &state->display.settings.selected_option, SettingsScreenOption_MAX_VALUE);
+                } else if (state->display.subscreen.settings == SubScreenSettings_Edit) {
+                    if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor) {
+                        if (state->display.settings.factor > -3) state->display.settings.factor--;
+                    } else if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Apply) {
+                        settings_apply_fuel_cost_factor(state, -1);
+                    }
+                }
+                break;
+            }
 
             if (state->display.current_screen == Screen_Speed) {
                 if (state->speed_control.cruise_control.enabled) {
@@ -288,6 +347,12 @@ void control_buttons_handle(State *state, Button button) {
             break;
         case BUTTON_CANCEL:
             printf("Button pressed: BUTTON_SOURCE\n");
+            if (state->power_off_count_down_sec > -1
+                && state->power_off_count_down_sec <= 10
+                && !state->display.trip_summary_dismissed) {
+                state->display.trip_summary_dismissed = true;
+                break;
+            }
             if (state->display.current_screen == Screen_Menu) {
                 state->display.menu_option_selection = 0;
                 break;
@@ -299,12 +364,25 @@ void control_buttons_handle(State *state, Button button) {
             }
             if (state->display.current_screen == Screen_PidConfig) {
                 if (state->display.subscreen.pid_config == SubScreenPidConfig_Select) {
-                    state->display.current_screen = Screen_Actions;
+                    state->display.current_screen = state->display.pid_config.return_screen == Screen_Settings ? Screen_Settings : Screen_Actions;
                 } else if (state->display.subscreen.pid_config == SubScreenPidConfig_Edit) {
                     if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Factor) {
                         state->display.subscreen.pid_config = SubScreenPidConfig_Select;
                     } else if (state->display.pid_config.edit_selection == PidConfigScreenOptionsEditField_Apply) {
                         previous_option((int *) &state->display.pid_config.edit_selection, PidConfigScreenOptionsEditField_MAX_VALUE);
+                    }
+                }
+                break;
+            }
+            if (state->display.current_screen == Screen_Settings) {
+                if (state->display.subscreen.settings == SubScreenSettings_Select) {
+                    state->display.current_screen = Screen_Menu;
+                } else if (state->display.subscreen.settings == SubScreenSettings_Edit) {
+                    if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Factor) {
+                        settings_save(state);
+                        state->display.subscreen.settings = SubScreenSettings_Select;
+                    } else if (state->display.settings.edit_selection == SettingsScreenOptionsEditField_Apply) {
+                        previous_option((int *) &state->display.settings.edit_selection, SettingsScreenOptionsEditField_MAX_VALUE);
                     }
                 }
                 break;

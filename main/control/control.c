@@ -9,6 +9,7 @@
 #include "buttons.h"
 #include "../peripherals/canbus/canbus.h"
 #include "../peripherals/mpu9250.h"
+#include "../peripherals/settings.h"
 #include "../return_codes.h"
 #include "../utils.h"
 #include "../error_codes.h"
@@ -69,6 +70,10 @@ void control_init(State *state) {
     gas_pedal_init(state, 0);
     buttons_init();
     mpu9250_init(state);
+    if (state->trip.fuel_cost_per_km <= 0.0) {
+        state->trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    }
+    settings_load(state);
 }
 
 CarGearPosition estimate_car_gear(CarState *car) {
@@ -120,9 +125,37 @@ void calculate_acceleration(CarState *car) {
     last_speed_ms = current_speed_ms;
 }
 
+static void update_trip_stats(State *state) {
+    static int64_t last_update_ms = 0;
+
+    if (state->boot.is_booting) return;
+
+    int64_t now = esp_timer_get_time_ms();
+    if (last_update_ms == 0) {
+        last_update_ms = now;
+        return;
+    }
+
+    int64_t dt_ms = now - last_update_ms;
+    last_update_ms = now;
+    if (dt_ms <= 0) return;
+
+    if (state->power_off_count_down_sec >= 0) return;
+
+    state->trip.total_time_ms += dt_ms;
+    state->trip.distance_km += state->car.speed * ((double) dt_ms / 3600000.0);
+    if (state->car.speed > state->trip.max_speed) {
+        state->trip.max_speed = state->car.speed;
+    }
+    if (state->trip.total_time_ms > 0) {
+        state->trip.avg_speed = state->trip.distance_km / ((double) state->trip.total_time_ms / 3600000.0);
+    }
+}
+
 void control_process_car(State *state) {
     state->car.estimated_gear = estimate_car_gear(&state->car);
     calculate_acceleration(&state->car);
+    update_trip_stats(state);
 }
 
 void control_mpu_power(State *state) {
@@ -136,6 +169,7 @@ void control_mpu_power(State *state) {
         gpio_set_level(POWER_PIN, 1);
         ignition_off_time = 0;
         state->power_off_count_down_sec = -1;
+        state->display.trip_summary_dismissed = false;
         return;
     }
 

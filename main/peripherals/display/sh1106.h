@@ -34,6 +34,7 @@ void sh1106_clear(SH1106Config *config);
 void sh1106_draw_pixel(SH1106Config *config, int x, int y, FontColor color);
 FontColor sh1106_read_pixel(SH1106Config *config, int x, int y);
 void sh1106_draw_char(SH1106Config *config, int x, int y, FontSize size, FontColor color, uint8_t c);
+int sh1106_get_string_width(FontSize size, const char *c);
 int sh1106_draw_string(SH1106Config *config, int x, int y, FontSize size, FontColor color, const char *c);
 int sh1106_draw_string_centered_x(SH1106Config *config, int y, FontSize size, FontColor color, const char *c);
 int sh1106_draw_string_with_spacing(SH1106Config *config, int x, int y, FontSize size,

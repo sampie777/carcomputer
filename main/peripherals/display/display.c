@@ -217,9 +217,28 @@ void show_car_lock_message(State *state, SH1106Config *display) {
 }
 
 void show_content_overlay(State *state, SH1106Config *display) {
-    if (state->power_off_count_down_sec > -1 && state->power_off_count_down_sec <= 10) {
-        content_power_off_count_down(state, display);
+    static int64_t last_power_off_blink_time = 0;
+    static bool power_off_blink_state = true;
+
+    if (state->power_off_count_down_sec == 0) {
+        if (esp_timer_get_time_ms() > last_power_off_blink_time + DISPLAY_LONG_BLINK_INTERVAL) {
+            last_power_off_blink_time = esp_timer_get_time_ms();
+            power_off_blink_state = !power_off_blink_state;
+        }
+        if (power_off_blink_state) {
+            content_power_off_count_down(state, display);
+        }
         return;
+    }
+
+    last_power_off_blink_time = 0;
+    power_off_blink_state = true;
+
+    if (state->power_off_count_down_sec > 0 && state->power_off_count_down_sec <= 10) {
+        if (!state->display.trip_summary_dismissed) {
+            content_power_off_count_down(state, display);
+            return;
+        }
     }
 
     show_car_lock_message(state, display);
@@ -335,6 +354,19 @@ void show_screen(State *state, SH1106Config *display) {
         case Screen_DtcRead:
             content_dtc_read(state, display);
             break;
+        case Screen_Settings: {
+            switch (state->display.subscreen.settings) {
+                case SubScreenSettings_Select:
+                    content_settings(state, display);
+                    break;
+                case SubScreenSettings_Edit:
+                    content_settings_edit(state, display);
+                    break;
+                case SubScreenSettings_MAX_VALUE:
+                    break;
+            }
+            break;
+        }
     }
 }
 
@@ -371,7 +403,13 @@ void display_update(State *state) {
     sh1106_clear(&sh1106_config);
 
     show_statusbar(state, &sh1106_config);
-    show_screen(state, &sh1106_config);
+    if (state->power_off_count_down_sec > -1
+        && state->power_off_count_down_sec <= 10
+        && !state->display.trip_summary_dismissed) {
+        content_power_off_trip_summary(state, &sh1106_config);
+    } else {
+        show_screen(state, &sh1106_config);
+    }
     show_content_overlay(state, &sh1106_config);
 
     sh1106_display(&sh1106_config);
