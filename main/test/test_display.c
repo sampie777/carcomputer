@@ -77,16 +77,19 @@ void test_display_error_log() {
     State state = {0};
     display_init();
 
-    // Test duplicate coalescing
+    // Test duplicate coalescing (including interleaved duplicates)
     error_log_add(&state, "CANbus timeout");
+    error_log_add(&state, "CAN readMessage error = ERROR_FAIL");
     error_log_add(&state, "CANbus timeout");
-    assert(state.error_log.count == 1);
+    error_log_add(&state, "CAN readMessage error = ERROR_FAIL");
+    assert(state.error_log.count == 2);
     assert(state.error_log.has_unread == true);
     assert(state.error_log.entries[0].count == 2);
+    assert(state.error_log.entries[1].count == 2);
 
     // Test set_error logs into error_log
     set_error(&state, ERROR_SPI_FAILED);
-    assert(state.error_log.count == 2);
+    assert(state.error_log.count == 3);
 
     // Test ring buffer wraparound
     for (int i = 0; i < ERROR_LOG_MAX_ENTRIES + 3; i++) {
@@ -445,16 +448,19 @@ void test_display_error_log() {
     State state = {0};
     display_init();
 
-    // Test duplicate coalescing
+    // Test duplicate coalescing (including interleaved duplicates)
     error_log_add(&state, "CANbus timeout");
+    error_log_add(&state, "CAN readMessage error = ERROR_FAIL");
     error_log_add(&state, "CANbus timeout");
-    assert(state.error_log.count == 1);
+    error_log_add(&state, "CAN readMessage error = ERROR_FAIL");
+    assert(state.error_log.count == 2);
     assert(state.error_log.has_unread == true);
     assert(state.error_log.entries[0].count == 2);
+    assert(state.error_log.entries[1].count == 2);
 
     // Test set_error logs into error_log
     set_error(&state, ERROR_SPI_FAILED);
-    assert(state.error_log.count == 2);
+    assert(state.error_log.count == 3);
 
     // Test ring buffer wraparound
     for (int i = 0; i < ERROR_LOG_MAX_ENTRIES + 3; i++) {

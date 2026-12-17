@@ -147,15 +147,14 @@ static void error_log_append(State *state, const char *msg) {
     taskENTER_CRITICAL(&error_log_mux);
 #endif
     ErrorLogState *log = &state->error_log;
-    if (log->count > 0) {
-        uint8_t last_idx = (log->head + ERROR_LOG_MAX_ENTRIES - 1) % ERROR_LOG_MAX_ENTRIES;
-        ErrorLogEntry *last = &log->entries[last_idx];
-        if (strncmp(last->text, clean, ERROR_LOG_TEXT_MAX_LEN) == 0) {
-            if (last->count < UINT16_MAX) {
-                last->count++;
+    for (uint8_t i = 0; i < log->count; i++) {
+        uint8_t idx = (log->head + ERROR_LOG_MAX_ENTRIES - 1 - i) % ERROR_LOG_MAX_ENTRIES;
+        ErrorLogEntry *existing = &log->entries[idx];
+        if (strncmp(existing->text, clean, ERROR_LOG_TEXT_MAX_LEN) == 0) {
+            if (existing->count < UINT16_MAX) {
+                existing->count++;
             }
-            last->timestamp_sec = now_sec;
-            log->has_unread = true;
+            existing->timestamp_sec = now_sec;
 #ifdef ESP_PLATFORM
             taskEXIT_CRITICAL(&error_log_mux);
 #endif
