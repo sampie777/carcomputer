@@ -29,6 +29,7 @@ void data_logger_init_file(State *state, const char *preferred_file_name) {
                                         "csv",
                                         state->storage.filename) == RESULT_OVERFLOW) {
         set_error(state, ERROR_SD_FULL);
+        printf("[DataLogger] SD card full\n");
     }
 
     printf("[SD] Using file: %s\n", state->storage.filename);
@@ -222,6 +223,7 @@ void data_logger_manage_file_name(State *state) {
                                         "csv",
                                         state->storage.filename) == RESULT_OVERFLOW) {
         set_error(state, ERROR_SD_FULL);
+        printf("[DataLogger] SD card full\n");
         return;
     }
 
@@ -261,7 +263,7 @@ void data_logger_init(State *state) {
 
     if (sd_card_init() != RESULT_OK) {
         state->storage.is_connected = false;
-        error_log_add(state, "DataLogger SD init failed");
+        printf("[DataLogger] Init failed\n");
         return;
     }
     state->storage.is_connected = true;

@@ -73,12 +73,13 @@ void app_main(void) {
         NULL,
         1);
 
-    xTaskCreatePinnedToCore(
-        task_a9g,
-        "task_a9g",
-        A9G_TASK_STACK_SIZE,
-        &state,
-        1,
-        NULL,
-        1);
+    // No active SIM card or GPS antenna present, so no use having this:
+    // xTaskCreatePinnedToCore(
+    //     task_a9g,
+    //     "task_a9g",
+    //     A9G_TASK_STACK_SIZE,
+    //     &state,
+    //     1,
+    //     NULL,
+    //     1);
 }
