@@ -14,8 +14,11 @@ _Noreturn void task_tertiary(void *args) {
 
     // Wait for primary task hardware initialization (SPI, CAN, GPIO, ADC) to complete.
     while (state->boot.is_booting) {
-        vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
+
+    // Wait for first CAN messages to arrive
+    vTaskDelay(pdMS_TO_TICKS(1000));
 
     while (1) {
         control_mpu_power(state);
