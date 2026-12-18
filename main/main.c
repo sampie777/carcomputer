@@ -65,14 +65,14 @@ void app_main(void) {
         NULL,
         1);
 
-    xTaskCreatePinnedToCore(
-        task_data_logger,
-        "task_data_logger",
-        DATA_LOGGER_TASK_STACK_SIZE,
-        &state,
-        1,
-        NULL,
-        1);
+    // xTaskCreatePinnedToCore(
+    //     task_data_logger,
+    //     "task_data_logger",
+    //     DATA_LOGGER_TASK_STACK_SIZE,
+    //     &state,
+    //     1,
+    //     NULL,
+    //     1);
 
     // No active SIM card or GPS antenna present, so no use having this:
     // xTaskCreatePinnedToCore(
