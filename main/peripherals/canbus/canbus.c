@@ -68,34 +68,35 @@ void handle_engine_telemetry_message(State *state, const CanMessage *message) {
     static bool fuel_counter_init = false;
     static uint8_t last_fuel_counter = 0;
     static int64_t last_fuel_time_ms = 0;
-    static uint32_t acc_ticks = 0;
+    static uint32_t accumulated_ticks = 0;
 
+    // Fuel consumption tick counter: each tick represents CAN_FUEL_TICK_LITERS (0.00008 L)
+    uint8_t fuel_counter = message->data[1];
     int64_t now = esp_timer_get_time_ms();
-    uint8_t counter = message->data[1];
 
     if (!fuel_counter_init) {
         fuel_counter_init = true;
-        last_fuel_counter = counter;
+        last_fuel_counter = fuel_counter;
         last_fuel_time_ms = now;
         return;
     }
 
-    uint8_t delta = (uint8_t) (counter - last_fuel_counter);
-    last_fuel_counter = counter;
-    acc_ticks += delta;
-    state->car.fuel_used_liters += delta * CAN_FUEL_TICK_LITERS;
+    uint8_t fuel_delta = (uint8_t) (fuel_counter - last_fuel_counter);
+    last_fuel_counter = fuel_counter;
+    accumulated_ticks += fuel_delta;
+    state->car.fuel_used_liters += fuel_delta * CAN_FUEL_TICK_LITERS;
 
     int64_t dt_ms = now - last_fuel_time_ms;
     if (dt_ms < 1000) {
         return;
     }
 
-    double instant_lph = (acc_ticks * CAN_FUEL_TICK_LITERS) / ((double) dt_ms / 3600000.0);
+    double instant_lph = (accumulated_ticks * CAN_FUEL_TICK_LITERS) / ((double) dt_ms / 3600000.0);
     state->car.fuel_rate_lph = state->car.fuel_rate_lph * 0.5 + instant_lph * 0.5;
-    state->car.fuel_consumption_l100km = state->car.speed >= 5.0
+    state->car.fuel_consumption_l100km = state->car.speed >= 1.0
                                              ? (state->car.fuel_rate_lph / state->car.speed) * 100.0
                                              : 0.0;
-    acc_ticks = 0;
+    accumulated_ticks = 0;
     last_fuel_time_ms = now;
 }
 
