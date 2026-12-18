@@ -56,7 +56,7 @@ _Noreturn void task_primary(void *args) {
         }
         control_process_car(state);
 
-        vTaskDelay(1);
+        vTaskDelay(2);
     }
 
     vTaskDelete(NULL);

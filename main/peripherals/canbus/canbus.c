@@ -495,7 +495,6 @@ void canbus_check_controller_connection(State *state) {
     }
 
     if (eflg & (MCP2515_EFLG_RX0OVR | MCP2515_EFLG_RX1OVR)) {
-        error_log_add(state, "CAN RX overflow (EFLG=0x%02x)", eflg);
         // Clear only the overflow flags so fresh frames currently in RXB0/RXB1 are still read.
         mcp2515_clear_rx_overflow();
     }
