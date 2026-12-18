@@ -119,7 +119,7 @@ void calculate_acceleration(CarState *car) {
     if (delta_time_s <= 0) return;
 
     double instant_acceleration = (current_speed_ms - last_speed_ms) / delta_time_s;
-    car->acceleration = instant_acceleration * 0.2 + car->acceleration * 0.8;
+    car->acceleration = instant_acceleration * 0.4 + car->acceleration * 0.6;
 
     last_speed_update_time = current_time;
     last_speed_ms = current_speed_ms;
@@ -160,7 +160,9 @@ void control_process_car(State *state) {
 
 void control_mpu_power(State *state) {
     static int64_t ignition_off_time = 0;
+
     bool is_engine_or_vehicle_active = state->car.is_connected && (state->car.rpm > 1 || state->car.speed > 1.0);
+
     if (!state->boot.is_rebooting && (
             state->car.is_ignition_on ||
             is_engine_or_vehicle_active ||
