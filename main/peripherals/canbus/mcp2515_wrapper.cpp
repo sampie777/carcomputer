@@ -19,6 +19,7 @@ public:
     explicit Mcp2515Lock() {
         spi_lock();
     }
+
     ~Mcp2515Lock() {
         spi_unlock();
     }
@@ -74,15 +75,8 @@ int mcp2515_init(bool listen_only) {
     if (mcp2515->setBitrate(CAN_500KBPS, MCP_8MHZ) != MCP2515::ERROR_OK)
         printf("[mcp2515] Failed to set bitrate\n");
 
-    if (listen_only) {
-        if (mcp2515->setListenOnlyMode() != MCP2515::ERROR_OK)
-            printf("[mcp2515] Failed to set setListenOnlyMode\n");
-    } else {
-        if (mcp2515->setNormalMode() != MCP2515::ERROR_OK)
-            printf("[mcp2515] Failed to set setNormalMode\n");
-    }
-
     mcp2515_apply_default_filters();
+    mcp2515->flushRX();
 
     if (listen_only) {
         if (mcp2515->setListenOnlyMode() != MCP2515::ERROR_OK)
@@ -101,33 +95,16 @@ int mcp2515_read_message(CanMessage *message) {
     MCP2515::ERROR result = mcp2515->readMessage(&frame);
 
     if (result == MCP2515::ERROR_NOMSG) {
-        mcp2515->clearERRIF();
-        mcp2515->clearMERR();
         return RESULT_EMPTY;
     }
     if (result != MCP2515::ERROR_OK) {
-        mcp2515->clearERRIF();
-        mcp2515->clearMERR();
-        printf("CAN readMessage error = ");
-        switch (result) {
-            case MCP2515::ERROR_FAIL:
-                printf("ERROR_FAIL");
-                break;
-            case MCP2515::ERROR_ALLTXBUSY:
-                printf("ERROR_ALLTX");
-                break;
-            case MCP2515::ERROR_FAILINIT:
-                printf("ERROR_FAILI");
-                break;
-            case MCP2515::ERROR_FAILTX:
-                printf("ERROR_FAILT");
-                break;
-            default:
-                printf("%i", result);
-        }
-        printf("\n");
+        // Commented out temporary for debugging
+// #if MCP2515_DEBUG_INVALID_DLC
+        printf("CAN readMessage error = %d\n", (int) result);
+// #endif
         return RESULT_FAILED;
     }
+
     message->id = frame.can_id;
     message->length = frame.can_dlc;
     memcpy(message->data, frame.data, 8);
@@ -199,5 +176,5 @@ uint8_t mcp2515_get_error_flags() {
 void mcp2515_clear_rx_overflow() {
     Mcp2515Lock lock;
     if (!mcp2515) return;
-    mcp2515->clearRXnOVRFlags();
+    mcp2515->clearRXnOVR();
 }

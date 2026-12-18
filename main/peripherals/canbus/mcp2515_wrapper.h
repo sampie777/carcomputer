@@ -8,6 +8,7 @@
 
 #include "canbus.h"
 
+#define MCP2515_EFLG_RXEP   (1 << 3)
 #define MCP2515_EFLG_TXBO   (1 << 5)
 #define MCP2515_EFLG_RX0OVR (1 << 6)
 #define MCP2515_EFLG_RX1OVR (1 << 7)

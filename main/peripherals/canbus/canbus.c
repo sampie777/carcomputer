@@ -19,6 +19,9 @@
 #define DTC_TIMEOUT_MS 300
 #define DTC_ISOTP_BUF_SIZE 64
 
+#define CAN_RXEP_RESET_THRESHOLD 4        // 4 * 500 ms = ~2 s of persistent RXEP with no valid frames
+#define CAN_RECOVERY_COOLDOWN_MS 3000     // Prevent re-init thrashing while disconnected or noisy
+
 void print_can_message(const CanMessage *message) {
     printf("CAN id=%lu [ ", message->id);
     for (int i = 0; i < message->length; i++) {
@@ -433,7 +436,7 @@ void handle_message(State *state, CanMessage *message) {
 }
 
 void canbus_check_messages(State *state) {
-    for (int i = 0; i < 10 && message_available(); i++) {
+    for (int i = 0; i < 20 && message_available(); i++) {
         CanMessage message = {};
         int result = read_message(&message);
         if (result == RESULT_EMPTY) break;
@@ -441,7 +444,7 @@ void canbus_check_messages(State *state) {
 
         handle_message(state, &message);
 
-        if (i >= 9) printf("Too much CAN messages to handle.\n");
+        if (i >= 19) printf("Too much CAN messages to handle.\n");
     }
     dtc_read_step(state);
 }
@@ -461,28 +464,60 @@ void canbus_init() {
 
 void canbus_check_controller_connection(State *state) {
     static int64_t last_check_time = 0;
-    if (esp_timer_get_time_ms() < last_check_time + CAR_CAN_CONTROLLER_CHECK_INTERVAL) return;
-    last_check_time = esp_timer_get_time_ms();
+    static int64_t last_recovery_time = 0;
+    static uint8_t rxep_ticks = 0;
+
+    int64_t now = esp_timer_get_time_ms();
+    if (now < last_check_time + CAR_CAN_CONTROLLER_CHECK_INTERVAL) return;
+    last_check_time = now;
 
     uint8_t config3 = mcp2515_get_config3();
     state->car.is_controller_connected = (config3 >> 3) == 0x10; // Check certain bits we know will be constant
 
     if (!state->car.is_controller_connected) {
+        rxep_ticks = 0;
+        last_recovery_time = now;
         error_log_add(state, "CAN controller disconnected");
         canbus_init();
         return;
     }
 
     uint8_t eflg = mcp2515_get_error_flags();
+
     if (eflg & MCP2515_EFLG_TXBO) {
         error_log_add(state, "CAN bus-off (EFLG=0x%02x)", eflg);
-        canbus_init();
+        rxep_ticks = 0;
+        if (now - last_recovery_time >= CAN_RECOVERY_COOLDOWN_MS) {
+            last_recovery_time = now;
+            canbus_init();
+        }
         return;
     }
+
     if (eflg & (MCP2515_EFLG_RX0OVR | MCP2515_EFLG_RX1OVR)) {
         error_log_add(state, "CAN RX overflow (EFLG=0x%02x)", eflg);
+        // Clear only the overflow flags so fresh frames currently in RXB0/RXB1 are still read.
         mcp2515_clear_rx_overflow();
     }
+
+    bool bus_quiet = (now - state->car.last_can_message_time) >= CAR_CAN_MAX_MESSAGE_RECEIVE_TIMEOUT;
+    if (!(eflg & MCP2515_EFLG_RXEP) || !bus_quiet) {
+        rxep_ticks = 0;
+        return;
+    }
+
+    if (rxep_ticks < CAN_RXEP_RESET_THRESHOLD) {
+        rxep_ticks++;
+    }
+    if (rxep_ticks < CAN_RXEP_RESET_THRESHOLD || now - last_recovery_time < CAN_RECOVERY_COOLDOWN_MS) return;
+
+    rxep_ticks = 0;
+    last_recovery_time = now;
+    bool dtc_active = (state->dtc_read.step != DtcReadStep_Idle
+                       && state->dtc_read.step != DtcReadStep_Done
+                       && state->dtc_read.step != DtcReadStep_Failed);
+    if (dtc_active) return;
+    canbus_init();
 }
 
 int canbus_generate_speed_and_brake_message(double speed, bool is_braking, bool is_ignition_on) {
