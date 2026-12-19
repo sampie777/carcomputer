@@ -230,3 +230,14 @@ void bound_spherical(Vector3Spherical *vector) {
         vector->phi = fmod(vector->phi - 2 * M_PI, 2 * M_PI);
     }
 }
+
+double lerp(double x, double x0, double x1, double y0, double y1) {
+    double t = (x - x0) / (x1 - x0);
+    return y0 + t * (y1 - y0);
+}
+
+double lerp_clamped(double x, double x0, double x1, double y0, double y1) {
+    if (x <= x0) return y0;
+    if (x >= x1) return y1;
+    return lerp(x, x0, x1, y0, y1);
+}

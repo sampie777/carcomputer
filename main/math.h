@@ -37,6 +37,9 @@ void compute_rotation_matrix_with_forward(double rotation_matrix[3][3], Vector3 
 void rotate_vector(double rotation_matrix[3][3], Vector3 *input);
 void bound_spherical(Vector3Spherical *vector);
 
+double lerp(double x, double x0, double x1, double y0, double y1);
+double lerp_clamped(double x, double x0, double x1, double y0, double y1);
+
 #define max(x, y) (((x) > (y)) ? (x) : (y))
 #define min(x, y) (((x) < (y)) ? (x) : (y))
 

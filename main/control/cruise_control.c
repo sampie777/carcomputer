@@ -19,14 +19,33 @@ void cruise_control_update_graph(State *state) {
             (int) (pedal * 100.0);
 }
 
-static double cruise_control_steering_throttle_factor(double steering_angle) {
+static double cruise_control_steering_throttle_factor(double steering_angle, double speed_kmh) {
+    double deadzone_deg = max(0.0, lerp(
+        speed_kmh,
+        CRUISE_CONTROL_STEERING_LOW_SPEED_KMH,
+        CRUISE_CONTROL_STEERING_HIGH_SPEED_KMH,
+        CRUISE_CONTROL_STEERING_DEADZONE_LOW_SPEED_DEG,
+        CRUISE_CONTROL_STEERING_DEADZONE_HIGH_SPEED_DEG
+    ));
+    double max_angle_deg = max(0.0, lerp(
+        speed_kmh,
+        CRUISE_CONTROL_STEERING_LOW_SPEED_KMH,
+        CRUISE_CONTROL_STEERING_HIGH_SPEED_KMH,
+        CRUISE_CONTROL_STEERING_MAX_ANGLE_LOW_SPEED_DEG,
+        CRUISE_CONTROL_STEERING_MAX_ANGLE_HIGH_SPEED_DEG
+    ));
+
     double abs_angle = fabs(steering_angle);
-    if (abs_angle <= CRUISE_CONTROL_STEERING_DEADZONE_DEG) {
+    if (abs_angle <= deadzone_deg) {
         return 1.0;
     }
 
-    double range = CRUISE_CONTROL_STEERING_MAX_ANGLE_DEG - CRUISE_CONTROL_STEERING_DEADZONE_DEG;
-    double reduction = (abs_angle - CRUISE_CONTROL_STEERING_DEADZONE_DEG) / range;
+    double range = max_angle_deg - deadzone_deg;
+    if (range <= 0.0) {
+        return 0.0;
+    }
+
+    double reduction = (abs_angle - deadzone_deg) / range;
     return max(0.0, 1.0 - reduction);
 }
 
@@ -107,7 +126,7 @@ void cruise_control_apply_pid(State *state) {
         state->speed_control.cruise_control.integral = previous_integral;
     }
 
-    double steering_factor = cruise_control_steering_throttle_factor(state->car.steering_angle);
+    double steering_factor = cruise_control_steering_throttle_factor(state->car.steering_angle, state->car.speed);
     state->speed_control.cruise_control.is_steering_adapted = steering_factor < 1.0;
     if (steering_factor < 1.0 && error > 0) {
         state->speed_control.cruise_control.integral = previous_integral;
