@@ -21,7 +21,7 @@ extern "C" {
 
 // Detailed feature settings
 #define POWER_OFF_MAX_TIMEOUT_MS (90000)
-#define POWER_OFF_MIN_TIMEOUT_MS (3000)
+#define POWER_OFF_MIN_TIMEOUT_MS (6000)
 #define POWER_PIN GPIO_NUM_23
 
 #define TRIP_DEFAULT_FUEL_COST_PER_KM (2.412)
