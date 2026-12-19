@@ -40,6 +40,7 @@ typedef enum {
 } SubScreenSensors;
 
 typedef enum {
+    ScreenAbout_Trip,
     ScreenAbout_SD,
     ScreenAbout_Errors,
     ScreenAbout_MAX_VALUE,

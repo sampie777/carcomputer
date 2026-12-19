@@ -320,6 +320,9 @@ void show_screen(State *state, SH1106Config *display) {
                 case ScreenAbout_SD:
                     content_about(state, display);
                     break;
+                case ScreenAbout_Trip:
+                    content_power_off_trip_summary(state, display);
+                    break;
                 case ScreenAbout_Errors:
                     state->error_log.has_unread = false;
                     content_about_errors(state, display);
