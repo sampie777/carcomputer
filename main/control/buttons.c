@@ -15,9 +15,9 @@
 #include "../error_codes.h"
 
 static void settings_apply_fuel_cost_factor(State *state, int direction) {
-    state->trip.fuel_cost_per_km += direction * pow(10, state->display.settings.factor);
-    if (state->trip.fuel_cost_per_km < 0.0) {
-        state->trip.fuel_cost_per_km = 0.0;
+    state->trip.fuel_price_per_liter += direction * pow(10, state->display.settings.factor);
+    if (state->trip.fuel_price_per_liter < 0.0) {
+        state->trip.fuel_price_per_liter = 0.0;
     }
     settings_save(state);
 }

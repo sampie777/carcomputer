@@ -116,7 +116,7 @@ void test_display_shutdown_trip_summary() {
     settings_mock_reset_nvs();
     state.boot.is_booting = false;
     state.power_off_count_down_sec = -1;
-    state.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    state.trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
 
     // Navigate Main Menu -> Settings -> Edit fuel cost and save to NVS
     state.display.current_screen = Screen_Menu;
@@ -131,13 +131,13 @@ void test_display_shutdown_trip_summary() {
     // Move from Factor to Apply and increase by 0.01 (default factor = -2)
     control_buttons_handle(&state, BUTTON_CONFIRM);
     control_buttons_handle(&state, BUTTON_INCREASE);
-    assert(state.trip.fuel_cost_per_km > 2.421 && state.trip.fuel_cost_per_km < 2.423);
+    assert(state.trip.fuel_price_per_liter > 22.509 && state.trip.fuel_price_per_liter < 22.511);
 
     // Verify NVS reload restores saved value
     State reloaded = {0};
-    reloaded.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    reloaded.trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
     assert(settings_load(&reloaded) == true);
-    assert(reloaded.trip.fuel_cost_per_km == state.trip.fuel_cost_per_km);
+    assert(reloaded.trip.fuel_price_per_liter == state.trip.fuel_price_per_liter);
 
     // Simulate driving and rendering shutdown trip summary
     state.trip.total_time_ms = 3661000; // 01:01:01
@@ -487,7 +487,7 @@ void test_display_shutdown_trip_summary() {
     settings_mock_reset_nvs();
     state.boot.is_booting = false;
     state.power_off_count_down_sec = -1;
-    state.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    state.trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
 
     // Navigate Main Menu -> Settings -> Edit fuel cost and save to NVS
     state.display.current_screen = Screen_Menu;
@@ -502,13 +502,13 @@ void test_display_shutdown_trip_summary() {
     // Move from Factor to Apply and increase by 0.01 (default factor = -2)
     control_buttons_handle(&state, BUTTON_CONFIRM);
     control_buttons_handle(&state, BUTTON_INCREASE);
-    assert(state.trip.fuel_cost_per_km > 2.421 && state.trip.fuel_cost_per_km < 2.423);
+    assert(state.trip.fuel_price_per_liter > 22.509 && state.trip.fuel_price_per_liter < 22.511);
 
     // Verify NVS reload restores saved value
     State reloaded = {0};
-    reloaded.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    reloaded.trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
     assert(settings_load(&reloaded) == true);
-    assert(reloaded.trip.fuel_cost_per_km == state.trip.fuel_cost_per_km);
+    assert(reloaded.trip.fuel_price_per_liter == state.trip.fuel_price_per_liter);
 
     // Simulate driving and rendering shutdown trip summary
     state.trip.total_time_ms = 3661000; // 01:01:01

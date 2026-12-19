@@ -137,7 +137,7 @@ void content_power_off_trip_summary(const State *state, SH1106Config *display) {
     int hours = (int) (total_sec / 3600);
     int minutes = (int) ((total_sec % 3600) / 60);
     int seconds = (int) (total_sec % 60);
-    double fuel_cost = state->trip.distance_km * state->trip.fuel_cost_per_km;
+    double fuel_cost = state->car.fuel_used_liters * state->trip.fuel_price_per_liter;
 
     int x_left = 0;
     int x_right = display->width;
@@ -802,7 +802,7 @@ void content_settings(const State *state, SH1106Config *display) {
     const int selection_item_height = 12;
     char buffer[32];
 
-    snprintf(buffer, sizeof buffer, "Fuel: %.3f R/km", state->trip.fuel_cost_per_km);
+    snprintf(buffer, sizeof buffer, "Fuel: %.2f R/L", state->trip.fuel_price_per_liter);
     int y = STATUS_BAR_HEIGHT + 2;
     content_main_menu_option(display, y, selection_item_height, buffer,
                              state->display.settings.selected_option == SettingsScreenOption_FuelCost);
@@ -819,7 +819,7 @@ void content_settings_edit(const State *state, SH1106Config *display) {
     void (*draw_rectangle)(SH1106Config *, int, int, int, int);
     char buffer[32];
 
-    snprintf(buffer, sizeof buffer, "Fuel: %.3f R/km", state->trip.fuel_cost_per_km);
+    snprintf(buffer, sizeof buffer, "Fuel: %.2f R/L", state->trip.fuel_price_per_liter);
     sh1106_draw_string_centered_x(display, offset_y, FONT_SMALL, FONT_WHITE, buffer);
 
     offset_y += 12 + padding;

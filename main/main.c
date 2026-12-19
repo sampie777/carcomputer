@@ -31,7 +31,7 @@ void app_main(void) {
     state.speed_control.cruise_control.pidKp = CRUISE_CONTROL_PID_Kp;
     state.speed_control.cruise_control.pidKi = CRUISE_CONTROL_PID_Ki;
     state.speed_control.cruise_control.pidKd = CRUISE_CONTROL_PID_Kd;
-    state.trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    state.trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
     state.device_name = "Default";
     state.location.time.timezone = 2; // GMT+2
     state.motion.bias.x = 1.1;

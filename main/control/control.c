@@ -70,8 +70,8 @@ void control_init(State *state) {
     gas_pedal_init(state, 0);
     buttons_init();
     mpu9250_init(state);
-    if (state->trip.fuel_cost_per_km <= 0.0) {
-        state->trip.fuel_cost_per_km = TRIP_DEFAULT_FUEL_COST_PER_KM;
+    if (state->trip.fuel_price_per_liter <= 0.0) {
+        state->trip.fuel_price_per_liter = TRIP_DEFAULT_FUEL_PRICE_PER_LITER;
     }
     settings_load(state);
 }

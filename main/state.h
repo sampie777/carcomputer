@@ -453,7 +453,7 @@ typedef struct {
     double distance_km;
     double max_speed;
     double avg_speed;
-    double fuel_cost_per_km;
+    double fuel_price_per_liter;
 } TripState;
 
 typedef struct {

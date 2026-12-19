@@ -5,13 +5,13 @@
 #include "settings.h"
 
 #define SETTINGS_NVS_NAMESPACE "settings"
-#define SETTINGS_NVS_KEY_FUEL_COST "fuel_cost"
+#define SETTINGS_NVS_KEY_FUEL_COST "fuel_price"
 #define SETTINGS_NVS_KEY_PID "pid_cfg"
 #define SETTINGS_NVS_VERSION 1
 
 typedef struct {
     uint32_t version;
-    double fuel_cost_per_km;
+    double fuel_price_per_liter;
 } SettingsNvsData;
 
 typedef struct {
@@ -51,9 +51,9 @@ bool settings_load(State *state) {
     SettingsNvsData data = {0};
     size_t size = sizeof(data);
     err = nvs_get_blob(handle, SETTINGS_NVS_KEY_FUEL_COST, &data, &size);
-    if (err == ESP_OK && size == sizeof(data) && data.version == SETTINGS_NVS_VERSION && data.fuel_cost_per_km >= 0.0) {
-        state->trip.fuel_cost_per_km = data.fuel_cost_per_km;
-        printf("[settings] Loaded fuel_cost_per_km from NVS: %.3f\n", state->trip.fuel_cost_per_km);
+    if (err == ESP_OK && size == sizeof(data) && data.version == SETTINGS_NVS_VERSION && data.fuel_price_per_liter >= 0.0) {
+        state->trip.fuel_price_per_liter = data.fuel_price_per_liter;
+        printf("[settings] Loaded fuel_price_per_liter from NVS: %.2f\n", state->trip.fuel_price_per_liter);
         loaded = true;
     }
 
@@ -93,7 +93,7 @@ bool settings_save(const State *state) {
 
     SettingsNvsData data = {
         .version = SETTINGS_NVS_VERSION,
-        .fuel_cost_per_km = state->trip.fuel_cost_per_km,
+        .fuel_price_per_liter = state->trip.fuel_price_per_liter,
     };
 
     PidSettingsNvsData pid_data = {
@@ -118,8 +118,8 @@ bool settings_save(const State *state) {
         return false;
     }
 
-    printf("[settings] Saved fuel_cost_per_km=%.3f, PID=(%.4f, %.7f, %.1f) limiter=%u\n",
-           state->trip.fuel_cost_per_km,
+    printf("[settings] Saved fuel_price_per_liter=%.2f, PID=(%.4f, %.7f, %.1f) limiter=%u\n",
+           state->trip.fuel_price_per_liter,
            state->speed_control.cruise_control.pidKp,
            state->speed_control.cruise_control.pidKi,
            state->speed_control.cruise_control.pidKd,
